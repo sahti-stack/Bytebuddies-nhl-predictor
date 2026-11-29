@@ -138,8 +138,9 @@ Lisätietoja:
 Repositoriossa on kevyt ASCII/ANSI-terminaalikäyttöliittymä, joka on toteutettu ilman uusia riippuvuuksia (renderöinti pelkällä Pythonin standardikirjastolla), ja joka
 
 * hakee tuoreen datan NHL-rajapinnoista (Bronze) ja ajaa dbt-mallit (Silver ➔ Gold) **Setup**-valinnalla,
-* listaa lähimmät ottelupäivät (mukaan lukien tulevat) `gold.gold_games`-taulusta ja
-* ennustaa valitun ottelupäivän voittajat `artifacts/best_model.joblib` -mallilla.
+* listaa lähimmät ottelupäivät (mukaan lukien tulevat) `gold.gold_games`-taulusta,
+* ennustaa valitun ottelupäivän voittajat ja
+* vertailee kahta tuotantomallia rinnakkain: `artifacts/best_model.joblib` (kalibroitu Ridge) ja `artifacts/xgboost_model.joblib` (XGBoost). Molemmat käyttävät samaa esikäsittelyä ja piirimatriisia, joten tulokset ovat suoraan vertailukelpoisia.
 
 ### Interaktiivinen käyttö
 ```bash
@@ -149,13 +150,16 @@ uv run python src/ascii_frontend.py
 Valikko:
 
 1. **Setup** – valitse *Quick refresh* (edellinen + kuluva kausi) tai *Full rebuild* (kaudet 2023–2024 alkaen). Setup suorittaa `src/bronze_ingestion.py`-tiedonkeruun ja `dbt run` -komennon automaattisesti.
-2. **Predict** – valitse ottelupäivä listalta tai syötä päivämäärä muodossa `YYYY-MM-DD`. Taulukko näyttää kotijoukkueen voittotodennäköisyyden, mallin valinnan, varmuustason sekä tuloksen (`[OK]` / `[MISS]`) jo pelatuille otteluille.
-3. **Model** – näyttää mallin valinnan, validointi-/testimetriikat ja piirteet.
+2. **Predict** – valitse ottelupäivä listalta tai syötä päivämäärä muodossa `YYYY-MM-DD`. Kun molemmat mallitiedostot löytyvät, taulukko näyttää kotijoukkueen voittotodennäköisyyden kummallekin mallille (`Ridge%`, `XGBoost%`), mallien yhteisen valinnan (`SPLIT` = mallit eri mieltä), varmuustason ja tuloksen. Vihreä/punainen prosentti kertoo, osuiko juuri sen mallin valinta oikeaan tulokseen.
+3. **Model** – näyttää molempien mallien validointi-/testimetriikat rinnakkain (paras arvo lihavoituna), mallitiedostot ja piirteet.
+4. **Compare** – ajaa backtestin valitulle määrälle viimeisimpiä pelattuja ottelupäiviä ja vertaa mallien tarkkuutta, log lossia, brier-pistettä sekä sitä, kuinka usein mallit ovat samaa mieltä.
 
 ### Komentorivivalinnat (ei-interaktiivinen)
 ```bash
 uv run python src/ascii_frontend.py --list-gamedays 14    # lähimmät ottelupäivät
-uv run python src/ascii_frontend.py --predict 2026-11-28  # ennusta yksi päivä
+uv run python src/ascii_frontend.py --predict 2026-11-28  # ennusta yksi päivä (molemmat mallit)
+uv run python src/ascii_frontend.py --predict 2026-11-28 --model xgboost  # vain XGBoost
+uv run python src/ascii_frontend.py --compare 30          # backtest viimeisiltä 30 ottelupäivältä
 uv run python src/ascii_frontend.py --refresh quick       # hae data + aja dbt
 uv run python src/ascii_frontend.py --no-color            # pois ANSI-värit
 ```

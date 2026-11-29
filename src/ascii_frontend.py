@@ -8,6 +8,8 @@ Non-interactive helpers:
 
     uv run python src/ascii_frontend.py --list-gamedays 14
     uv run python src/ascii_frontend.py --predict 2026-11-28
+    uv run python src/ascii_frontend.py --predict 2026-11-28 --model xgboost
+    uv run python src/ascii_frontend.py --compare 30
     uv run python src/ascii_frontend.py --refresh quick
 
 Setup performs the same two pipeline steps as the README:
@@ -25,6 +27,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from typing import Any, Sequence
 
 import polars as pl
 
@@ -36,6 +39,8 @@ from src import predictor  # noqa: E402  (after sys.path bootstrap)
 
 FRAME_WIDTH = 78
 RECENT_GAMEDAYS = 14
+BACKTEST_GAMEDAYS = 14
+MODEL_CHOICES = ("ridge", "xgboost", "both")
 PROBABILITY_BAR_WIDTH = 18
 
 _USE_COLOR = (
@@ -187,6 +192,11 @@ def season_ids(today: dt.date | None = None) -> tuple[str, str, list[str]]:
     return current, previous, full
 
 
+def load_models_for(choice: str = "both") -> dict[str, predictor.LoadedModel]:
+    """Load the requested model(s); ``both`` means every artifact on disk."""
+    return predictor.load_models(None if choice == "both" else [choice])
+
+
 def render_status() -> None:
     """Show data/model availability below the main menu."""
     if predictor.database_ready():
@@ -200,11 +210,12 @@ def render_status() -> None:
             + yellow("feature store missing or empty - run Setup [1]")
         )
 
-    if predictor.MODEL_PATH.is_file():
-        size_kb = predictor.MODEL_PATH.stat().st_size / 1024
-        print(f"  {bold('Model')} : {predictor.MODEL_PATH.name} ({size_kb:.1f} KB)")
+    specs = predictor.available_models()
+    if specs:
+        listing = ", ".join(f"{spec.label} ({spec.path.name})" for spec in specs)
+        print(f"  {bold('Models')} : {listing}")
     else:
-        print(f"  {bold('Model')} : " + yellow(f"missing {predictor.MODEL_PATH}"))
+        print(f"  {bold('Models')} : " + yellow("no artifacts found in artifacts/"))
 
 
 def render_gameday_table(
@@ -248,8 +259,35 @@ def confidence_label(probability: float) -> str:
     return "TOSS-UP"
 
 
-def render_predictions(predictions: pl.DataFrame) -> None:
-    """Render the per-game prediction table for one game day."""
+def print_metrics_line(
+    summary: dict[str, Any], models: Sequence[predictor.LoadedModel]
+) -> None:
+    """Print the recorded test metrics of the given models, one dim row each."""
+    rows = []
+    for model in models:
+        metrics = predictor.model_metrics(summary, model.key).get("test", {})
+        if metrics:
+            rows.append((model.label, metrics))
+    if not rows:
+        return
+
+    print(dim("  Test metrics"))
+    for label, metrics in rows:
+        print(
+            dim(
+                f"    {label:<8} acc "
+                f"{metrics.get('accuracy_pct', float('nan')):.1f}% / "
+                f"log loss {metrics.get('log_loss', float('nan')):.4f} / "
+                f"brier {metrics.get('brier_score', float('nan')):.4f}"
+            )
+        )
+
+
+def render_predictions(
+    predictions: pl.DataFrame, model: predictor.LoadedModel | None = None
+) -> None:
+    """Render the per-game prediction table for one model and one game day."""
+    label = model.label if model else "model"
     print()
     print(
         "  "
@@ -287,15 +325,21 @@ def render_predictions(predictions: pl.DataFrame) -> None:
         )
     print("  " + dim("-" * 79))
     print(
-        "  "
-        + dim(
-            "HOME% = model probability that the home team wins; "
-            "FINAL is the home-away score"
+        dim(
+            textwrap.fill(
+                f"HOME% = {label} probability that the home team wins; "
+                "FINAL is the home-away score",
+                width=FRAME_WIDTH,
+                initial_indent="  ",
+                subsequent_indent="  ",
+            )
         )
     )
 
 
-def render_prediction_summary(predictions: pl.DataFrame) -> None:
+def render_prediction_summary(
+    predictions: pl.DataFrame, model: predictor.LoadedModel | None = None
+) -> None:
     """Print day-level accuracy and model metadata below the prediction table."""
     played = predictions.filter(pl.col("is_played"))
     resolved = predictions.filter(pl.col("correct").is_not_null())
@@ -304,29 +348,224 @@ def render_prediction_summary(predictions: pl.DataFrame) -> None:
     if resolved.height:
         correct = int(resolved["correct"].sum())
         accuracy = correct / resolved.height * 100
+        prefix = f"{model.label} " if model else ""
         print(
-            f"  {bold('Results')}: {correct}/{resolved.height} correct "
+            f"  {bold('Results')}: {prefix}{correct}/{resolved.height} correct "
             f"({accuracy:.1f}%) on already played games"
         )
     if upcoming:
         print(f"  {bold('Upcoming')}: {upcoming} game(s) not played yet")
 
-    summary = predictor.model_summary()
-    test_metrics = (
-        summary.get("calibrated_ridge_metrics", {}).get("test", {}) if summary else {}
+    print_metrics_line(predictor.model_summary(), [model] if model else [])
+
+
+def render_comparison_table(
+    predictions: pl.DataFrame, models: dict[str, predictor.LoadedModel]
+) -> None:
+    """Render one row per game with a home-win probability column per model."""
+    labels = [model.label for model in models.values()]
+    keys = list(models)
+    col_width = max(8, max(len(label) for label in labels) + 2)
+    header = (
+        f"{'#':>2}  {'MATCHUP':<16}  "
+        + "  ".join(f"{label + '%':>{col_width}}" for label in labels)
+        + f"  {'PICK':<5} {'CONF':<8} {'FINAL'}"
     )
-    if test_metrics:
-        accuracy_value = test_metrics.get("accuracy_pct", float("nan"))
-        log_loss = test_metrics.get("log_loss", float("nan"))
-        brier = test_metrics.get("brier_score", float("nan"))
+    width = len(header)
+    print()
+    print("  " + bold(header))
+    print("  " + dim("-" * width))
+
+    for index, row in enumerate(predictions.to_dicts(), start=1):
+        home = str(row["home_team_abbrev"])
+        away = str(row["away_team_abbrev"])
+        matchup = f"{away} @ {home}"
+        if int(row.get("game_type") or 0) == 3:
+            matchup += " (PO)"
+
+        played = bool(row.get("is_played")) and row.get("home_score") is not None
+        home_won = row.get("home_win")
+        home_won = bool(home_won) if home_won is not None else None
+
+        cells = []
+        for key in keys:
+            probability = float(row[f"prob_{key}"])
+            text = f"{probability * 100:>{col_width - 1}.1f}%"
+            if played and home_won is not None:
+                model_right = (probability >= 0.5) == home_won
+                text = green(text) if model_right else red(text)
+            cells.append(text)
+
+        if row.get("models_agree"):
+            pick_cell = cyan(f"{str(row['pick']):<5}")
+        else:
+            pick_cell = yellow(f"{'SPLIT':<5}")
+        confidence = confidence_label(float(row["confidence"]))
+
+        if played:
+            result = f"{int(row['home_score'])}-{int(row['away_score'])}"
+        else:
+            result = yellow("UPCOMING")
+
         print(
-            "  "
-            + dim(
-                f"Model: {summary.get('selected_best_model', 'unknown')} | "
-                f"test accuracy {accuracy_value:.1f}% | "
-                f"log loss {log_loss:.4f} | brier {brier:.4f}"
+            f"  {index:>2}  {matchup:<16}  "
+            + "  ".join(cells)
+            + f"  {pick_cell} {confidence:<8} {result}"
+        )
+    print("  " + dim("-" * width))
+    print(
+        dim(
+            textwrap.fill(
+                "columns are home win probabilities; green/red = that model picked "
+                "the winner/loser; SPLIT = models disagree",
+                width=width,
+                initial_indent="  ",
+                subsequent_indent="  ",
             )
         )
+    )
+
+
+def render_comparison_summary(
+    predictions: pl.DataFrame, models: dict[str, predictor.LoadedModel]
+) -> None:
+    """Print per-model accuracy, agreement details, and recorded test metrics."""
+    played = predictions.filter(pl.col("is_played"))
+    resolved = predictions.filter(pl.col("actual_winner").is_not_null())
+    upcoming = predictions.height - played.height
+    print()
+
+    if resolved.height:
+        parts = []
+        for key, model in models.items():
+            correct = int(resolved[f"correct_{key}"].fill_null(False).sum())
+            parts.append(
+                f"{model.label} {correct}/{resolved.height} "
+                f"({correct / resolved.height * 100:.1f}%)"
+            )
+        print(f"  {bold('Results')}  : " + " | ".join(parts))
+
+        agree = int(resolved["models_agree"].fill_null(False).sum())
+        splits = resolved.height - agree
+        print(
+            f"  {bold('Agreement')}: {agree}/{resolved.height} decided the same way "
+            f"({agree / resolved.height * 100:.1f}%)"
+        )
+        if splits:
+            split_rows = resolved.filter(~pl.col("models_agree"))
+            bits = ", ".join(
+                f"{model.label} right "
+                f"{int(split_rows[f'correct_{key}'].fill_null(False).sum())}/{splits}"
+                for key, model in models.items()
+            )
+            print(f"  {bold('Splits')}   : {bits}")
+    if upcoming:
+        print(f"  {bold('Upcoming')}: {upcoming} game(s) not played yet")
+
+    print_metrics_line(predictor.model_summary(), list(models.values()))
+
+
+def render_metrics_table(
+    summary: dict[str, Any], models: Sequence[predictor.LoadedModel]
+) -> None:
+    """Print validation and test metrics for every model side by side."""
+    for split in ("validation", "test"):
+        rows = []
+        for model in models:
+            metrics = predictor.model_metrics(summary, model.key).get(split, {})
+            if metrics:
+                rows.append((model.label, metrics))
+        if not rows:
+            continue
+
+        best_log_loss = min(row[1].get("log_loss", float("inf")) for row in rows)
+        best_brier = min(row[1].get("brier_score", float("inf")) for row in rows)
+        best_auc = max(row[1].get("roc_auc", float("-inf")) for row in rows)
+        best_accuracy = max(row[1].get("accuracy_pct", float("-inf")) for row in rows)
+
+        def cell(value: float | None, width: int, spec: str, best: float) -> str:
+            if value is None:
+                return " " * width
+            text = f"{value:>{width}{spec}}"
+            return bold(text) if value == best else text
+
+        print()
+        print(f"  {bold(split.capitalize() + ' metrics')}")
+        print(
+            "    "
+            + bold(
+                f"{'MODEL':<8} {'LOG LOSS':>9} {'BRIER':>7} {'ROC AUC':>8} "
+                f"{'ACCURACY':>9}"
+            )
+        )
+        print("    " + dim("-" * 45))
+        for label, metrics in rows:
+            print(
+                "    "
+                + f"{label:<8} "
+                + cell(metrics.get("log_loss"), 9, ".4f", best_log_loss)
+                + " "
+                + cell(metrics.get("brier_score"), 7, ".4f", best_brier)
+                + " "
+                + cell(metrics.get("roc_auc"), 8, ".4f", best_auc)
+                + " "
+                + cell(metrics.get("accuracy_pct"), 8, ".1f", best_accuracy)
+                + "%"
+            )
+        print("    " + dim("bold = best value for that metric"))
+
+
+def render_backtest(report: dict[str, Any]) -> None:
+    """Render the model-vs-model backtest table produced by ``predictor.backtest``."""
+    models: dict[str, dict[str, Any]] = report["models"]
+    agreement: dict[str, Any] = report["agreement"]
+    print()
+    print(
+        f"  Window: last {report['days']} game days "
+        f"({report['first_date']} .. {report['last_date']}, {report['games']} games)"
+    )
+    print()
+    print(
+        "  "
+        + bold(
+            f"{'MODEL':<8} {'GAMES':>6} {'CORRECT':>8} {'ACCURACY':>9} "
+            f"{'LOG LOSS':>9} {'BRIER':>7}"
+        )
+    )
+    print("  " + dim("-" * 51))
+
+    best_accuracy = max(item["accuracy_pct"] for item in models.values())
+    best_log_loss = min(item["log_loss"] for item in models.values())
+    best_brier = min(item["brier_score"] for item in models.values())
+
+    for item in models.values():
+        accuracy = f"{item['accuracy_pct']:>8.1f}%"
+        log_loss = f"{item['log_loss']:>9.4f}"
+        brier = f"{item['brier_score']:>7.4f}"
+        if item["accuracy_pct"] == best_accuracy:
+            accuracy = bold(accuracy)
+        if item["log_loss"] == best_log_loss:
+            log_loss = bold(log_loss)
+        if item["brier_score"] == best_brier:
+            brier = bold(brier)
+        print(
+            f"  {item['label']:<8} {item['games']:>6} {item['correct']:>8} "
+            f"{accuracy} {log_loss} {brier}"
+        )
+    print("  " + dim("-" * 51))
+    print("  " + dim("bold = best value for that metric"))
+
+    if len(models) > 1:
+        print(
+            f"  {bold('Agreement')}: {agreement['agree']}/{report['games']} "
+            f"({agreement['pct']:.1f}%) | splits {agreement['splits']}"
+        )
+        if agreement["splits"]:
+            bits = ", ".join(
+                f"{models[key]['label']} right {count}/{agreement['splits']}"
+                for key, count in agreement["split_correct"].items()
+            )
+            print(f"  {bold('Splits')}   : {bits}")
 
 
 def _dbt_command() -> list[str] | None:
@@ -456,12 +695,29 @@ def setup_screen() -> None:
     pause()
 
 
-def predict_screen(game_date: str) -> None:
-    """Load the model, score one game day, and show the result table."""
+def render_game_day(
+    games: pl.DataFrame, models: dict[str, predictor.LoadedModel]
+) -> None:
+    """Score one game day with one model or with every model side by side."""
+    if len(models) == 1:
+        model = next(iter(models.values()))
+        predictions = predictor.predict_games(
+            games, model.bundle, estimator=model.estimator
+        )
+        render_predictions(predictions, model)
+        render_prediction_summary(predictions, model)
+    else:
+        predictions = predictor.predict_games_compare(games, models)
+        render_comparison_table(predictions, models)
+        render_comparison_summary(predictions, models)
+
+
+def predict_screen(game_date: str, model_choice: str = "both") -> None:
+    """Load the model(s), score one game day, and show the result table."""
     clear_screen()
     render_header(f"Game day {game_date}")
     try:
-        bundle = predictor.load_model()
+        models = load_models_for(model_choice)
         games = predictor.fetch_games_for_date(game_date)
     except predictor.PredictorError as exc:
         print(red(f"\n  ERROR: {exc}"))
@@ -476,14 +732,12 @@ def predict_screen(game_date: str) -> None:
         return
 
     try:
-        predictions = predictor.predict_games(games, bundle)
-    except Exception as exc:  # feature mismatch or sklearn errors
+        render_game_day(games, models)
+    except Exception as exc:  # feature mismatch or estimator errors
         print(red(f"\n  Prediction failed: {exc}"))
         pause()
         return
 
-    render_predictions(predictions)
-    render_prediction_summary(predictions)
     pause()
 
 
@@ -543,6 +797,12 @@ def model_info_screen() -> None:
     summary = predictor.model_summary()
     print()
 
+    try:
+        models = predictor.load_models()
+    except predictor.PredictorError as exc:
+        print(red(f"  {exc}"))
+        models = {}
+
     if not summary:
         print(yellow("  artifacts/model_metadata.json not found."))
     else:
@@ -561,35 +821,27 @@ def model_info_screen() -> None:
                 f"validation {samples.get('validation', '?')}, "
                 f"test {samples.get('test', '?')}"
             )
-        for split in ("validation", "test"):
-            metrics = summary.get("calibrated_ridge_metrics", {}).get(split, {})
-            if not metrics:
-                continue
-            print()
-            print(f"  {bold(split.capitalize() + ' metrics')}")
-            print(
-                f"    log loss {metrics.get('log_loss', float('nan')):.4f} | "
-                f"brier {metrics.get('brier_score', float('nan')):.4f} | "
-                f"roc auc {metrics.get('roc_auc', float('nan')):.4f} | "
-                f"accuracy {metrics.get('accuracy_pct', float('nan')):.1f}%"
-            )
+        if models:
+            render_metrics_table(summary, list(models.values()))
 
     print()
-    if predictor.MODEL_PATH.is_file():
-        print(
-            f"  {bold('Artifact')}       : {predictor.MODEL_PATH.name} "
-            f"({predictor.MODEL_PATH.stat().st_size / 1024:.1f} KB)"
+    print(f"  {bold('Artifacts')}")
+    loaded_keys = set(models)
+    for spec in predictor.MODEL_SPECS:
+        state = (
+            f"{spec.path.stat().st_size / 1024:>7.1f} KB"
+            if spec.path.is_file()
+            else yellow("  missing")
         )
-        try:
-            bundle = predictor.load_model()
-            print(
-                f"  {bold('Bundle')}         : {len(bundle['num_cols'])} numeric "
-                "features + team one-hot encoding"
-            )
-        except predictor.PredictorError as exc:
-            print(red(f"  {exc}"))
-    else:
-        print(red(f"  Model artifact missing: {predictor.MODEL_PATH}"))
+        marker = "" if spec.key in loaded_keys else dim("  (not loaded)")
+        print(f"    {spec.label:<8} {spec.path.name:<32} {state}{marker}")
+
+    if models:
+        bundle = next(iter(models.values())).bundle
+        print(
+            f"  {bold('Pipeline')}      : {len(bundle['num_cols'])} numeric "
+            "features + team one-hot encoding (shared by every model)"
+        )
 
     features = summary.get("feature_columns", []) if summary else []
     if features:
@@ -606,6 +858,37 @@ def model_info_screen() -> None:
     pause()
 
 
+def compare_screen() -> None:
+    """Ask for a backtest window and compare every model on recent game days."""
+    clear_screen()
+    render_header("Compare models (backtest)")
+    print()
+    print("  Scores every model artifact on the most recently played game days.")
+    print("  Higher accuracy and lower log loss / brier are better.")
+    print()
+    raw = prompt(f"  Game days to backtest [{BACKTEST_GAMEDAYS}] > ")
+    days = BACKTEST_GAMEDAYS
+    if raw:
+        if not raw.isdigit() or int(raw) < 1:
+            print(red("  Invalid number of game days."))
+            pause("Press Enter to continue ...")
+            return
+        days = int(raw)
+
+    try:
+        models = predictor.load_models()
+        report = predictor.backtest(models, days)
+    except predictor.PredictorError as exc:
+        print(red(f"\n  ERROR: {exc}"))
+        pause()
+        return
+
+    render_backtest(report)
+    print()
+    pause()
+
+
+
 def main_menu() -> None:
     """Interactive main menu loop."""
     while True:
@@ -614,7 +897,8 @@ def main_menu() -> None:
         print()
         print(f"  {bold('[1]')} Setup    - refresh bronze + gold from the NHL API")
         print(f"  {bold('[2]')} Predict  - pick a game day (past or upcoming)")
-        print(f"  {bold('[3]')} Model    - artifact, metrics, and features")
+        print(f"  {bold('[3]')} Model    - artifacts, metrics, and features")
+        print(f"  {bold('[4]')} Compare  - backtest every model on recent game days")
         print(f"  {bold('[q]')} Quit")
         print()
         render_status()
@@ -627,12 +911,14 @@ def main_menu() -> None:
             gameday_screen()
         elif choice in ("3", "m", "model", "info"):
             model_info_screen()
+        elif choice in ("4", "c", "compare"):
+            compare_screen()
         elif choice in ("q", "quit", "exit"):
             print()
             print(dim("  Goodbye!"))
             return
         elif choice:
-            print(red("  Unknown selection - use 1, 2, 3 or q."))
+            print(red("  Unknown selection - use 1, 2, 3, 4 or q."))
             pause("Press Enter to continue ...")
 
 
@@ -650,11 +936,11 @@ def print_gamedays(limit: int) -> None:
     render_gameday_table(gamedays)
 
 
-def print_prediction(game_date: str) -> None:
+def print_prediction(game_date: str, model_choice: str = "both") -> None:
     """Non-interactive prediction for a single game day."""
     render_header(f"Game day {game_date}")
     try:
-        bundle = predictor.load_model()
+        models = load_models_for(model_choice)
         games = predictor.fetch_games_for_date(game_date)
     except predictor.PredictorError as exc:
         print(red(f"\n  ERROR: {exc}"))
@@ -665,9 +951,19 @@ def print_prediction(game_date: str) -> None:
         print(dim("  Use --list-gamedays to see the available dates."))
         raise SystemExit(1)
 
-    predictions = predictor.predict_games(games, bundle)
-    render_predictions(predictions)
-    render_prediction_summary(predictions)
+    render_game_day(games, models)
+
+
+def print_backtest(days: int, model_choice: str = "both") -> None:
+    """Non-interactive model comparison over the latest played game days."""
+    render_header(f"Model backtest (last {days} game days)")
+    try:
+        models = load_models_for(model_choice)
+        report = predictor.backtest(models, days)
+    except predictor.PredictorError as exc:
+        print(red(f"\n  ERROR: {exc}"))
+        raise SystemExit(1) from exc
+    render_backtest(report)
 
 
 def _iso_date(value: str) -> str:
@@ -700,6 +996,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="predict a single game day non-interactively and exit",
     )
     parser.add_argument(
+        "--model",
+        choices=MODEL_CHOICES,
+        default="both",
+        help="model used by --predict / --compare: ridge, xgboost, or both (default)",
+    )
+    parser.add_argument(
+        "--compare",
+        type=int,
+        nargs="?",
+        const=BACKTEST_GAMEDAYS,
+        default=None,
+        metavar="N",
+        help=(
+            "backtest every model on the last N game days and exit "
+            f"(default {BACKTEST_GAMEDAYS})"
+        ),
+    )
+    parser.add_argument(
         "--refresh",
         choices=("quick", "full"),
         help="ingest NHL data + run dbt, then exit (quick = previous + current season)",
@@ -730,8 +1044,14 @@ def main(argv: list[str] | None = None) -> int:
         print_gamedays(args.list_gamedays)
         return 0
 
+    if args.compare is not None:
+        if args.compare < 1:
+            parser.error("--compare must be a positive integer")
+        print_backtest(args.compare, args.model)
+        return 0
+
     if args.predict:
-        print_prediction(args.predict)
+        print_prediction(args.predict, args.model)
         return 0
 
     main_menu()
