@@ -28,7 +28,9 @@ Bytebuddies-nhl-predictor/
 │   ├── chapters/        # Raportin luvut (mm. projektisuunnitelma ja dataputki)
 │   └── thesis.typ       # Raportin päädokumentti
 ├── src/                 # Dataputken Python-lähdekoodit
-│   └── bronze_ingestion.py # NHL API -tiedonkeruu DuckDB:n Bronze-kerrokseen
+│   ├── ascii_frontend.py # ASCII/ANSI-terminaalikäyttöliittymä (Setup + ennustus)
+│   ├── bronze_ingestion.py # NHL API -tiedonkeruu DuckDB:n Bronze-kerrokseen
+│   └── predictor.py      # Mallin lataus, gold-kyselyt ja ennustaminen
 ├── pyproject.toml       # Projektin riippuvuudet ja työkalut
 ├── README.md            # Tämä pääohjeistus
 └── uv.lock              # Lukitut pakettiversiot
@@ -128,6 +130,38 @@ print(df.head())
 Lisätietoja:
 * 📖 [Yksityiskohtainen dbt-ohje (`docs/dbt-ohje.md`)](docs/dbt-ohje.md)
 * 📊 [Arkkitehtuuri, riippuvuussukupuu ja analyysi (`docs/dbt_lineage_kaavio.md`)](docs/dbt_lineage_kaavio.md)
+
+---
+
+## 🖥️ ASCII-käyttöliittymä (terminaali)
+
+Repositoriossa on kevyt ASCII/ANSI-terminaalikäyttöliittymä, joka on toteutettu ilman uusia riippuvuuksia (renderöinti pelkällä Pythonin standardikirjastolla), ja joka
+
+* hakee tuoreen datan NHL-rajapinnoista (Bronze) ja ajaa dbt-mallit (Silver ➔ Gold) **Setup**-valinnalla,
+* listaa lähimmät ottelupäivät (mukaan lukien tulevat) `gold.gold_games`-taulusta ja
+* ennustaa valitun ottelupäivän voittajat `artifacts/best_model.joblib` -mallilla.
+
+### Interaktiivinen käyttö
+```bash
+uv run python src/ascii_frontend.py
+```
+
+Valikko:
+
+1. **Setup** – valitse *Quick refresh* (edellinen + kuluva kausi) tai *Full rebuild* (kaudet 2023–2024 alkaen). Setup suorittaa `src/bronze_ingestion.py`-tiedonkeruun ja `dbt run` -komennon automaattisesti.
+2. **Predict** – valitse ottelupäivä listalta tai syötä päivämäärä muodossa `YYYY-MM-DD`. Taulukko näyttää kotijoukkueen voittotodennäköisyyden, mallin valinnan, varmuustason sekä tuloksen (`[OK]` / `[MISS]`) jo pelatuille otteluille.
+3. **Model** – näyttää mallin valinnan, validointi-/testimetriikat ja piirteet.
+
+### Komentorivivalinnat (ei-interaktiivinen)
+```bash
+uv run python src/ascii_frontend.py --list-gamedays 14    # lähimmät ottelupäivät
+uv run python src/ascii_frontend.py --predict 2026-11-28  # ennusta yksi päivä
+uv run python src/ascii_frontend.py --refresh quick       # hae data + aja dbt
+uv run python src/ascii_frontend.py --no-color            # pois ANSI-värit
+```
+
+> Setup vaatii verkkoyhteyden NHL-rajapintoihin ja voi kestää useita minuutteja.
+> Värit ovat käytössä vain interaktiivisessa terminaalissa; `NO_COLOR`-ympäristömuuttuja poistaa ne.
 
 ---
 
