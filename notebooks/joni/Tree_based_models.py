@@ -62,7 +62,7 @@ def _(mo):
 
 @app.cell
 def _(duckdb):
-    con = duckdb.connect("../data/warehouse/dev.duckdb")
+    con = duckdb.connect("../Bytebuddies-nhl-predictor/data/warehouse/dev.duckdb")
     df = con.sql("""
         SELECT * 
         FROM gold.gold_games 
@@ -274,7 +274,6 @@ def _(y_test, y_train, y_val):
     print(f"home win mean trainset: {y_train.mean()}")
     print(f"home win mean vaildation set: {y_val.mean()}")
     print(f"home win mean test set: {y_test.mean()}")
-
     return
 
 
@@ -358,6 +357,7 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+ 
     """)
     return
 
@@ -425,7 +425,6 @@ def _(DecisionTreeClassifier, X_train_imp, X_val_imp, y_train):
 
     y_val_prob_tree = tree_model.predict_proba(X_val_imp)[:,1]
     y_val_pred_tree = tree_model.predict(X_val_imp)
-
     return y_val_pred_tree, y_val_prob_tree
 
 

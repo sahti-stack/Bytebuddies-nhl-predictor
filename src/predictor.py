@@ -240,37 +240,33 @@ def model_summary(metadata_path: Path | str = METADATA_PATH) -> dict[str, Any]:
 
 
 def list_recent_gamedays(limit: int = 14) -> list[dict[str, Any]]:
-    """Return game days nearest to today (past and upcoming), closest first."""
+    """Return the most recently played game days, newest first.
+
+    Each entry holds only ``date`` and ``played`` (the number of games that
+    day with a recorded result), so upcoming days never show up in the list.
+    """
     require_database()
     with connect() as con:
         rows = con.execute(
             f"""
             SELECT
                 game_date,
-                COUNT(*) AS games,
-                SUM(CASE WHEN is_played THEN 1 ELSE 0 END) AS played
+                COUNT(*) AS played
             FROM {GOLD_TABLE}
-            WHERE game_date IS NOT NULL
+            WHERE is_played
+              AND game_date IS NOT NULL
+              AND game_date <= CURRENT_DATE
             GROUP BY game_date
-            ORDER BY ABS(game_date - CURRENT_DATE), game_date DESC
+            ORDER BY game_date DESC
             LIMIT ?
             """,
-            [limit],
+            [int(limit)],
         ).fetchall()
 
-    gamedays: list[dict[str, Any]] = []
-    for game_date, games, played in rows:
-        games = int(games)
-        played = int(played or 0)
-        gamedays.append(
-            {
-                "date": str(game_date),
-                "games": games,
-                "played": played,
-                "upcoming": games - played,
-            }
-        )
-    return gamedays
+    return [
+        {"date": str(game_date), "played": int(played or 0)}
+        for game_date, played in rows
+    ]
 
 
 def data_freshness() -> dict[str, str | None]:

@@ -221,25 +221,21 @@ def render_status() -> None:
 def render_gameday_table(
     gamedays: list[dict[str, object]], today: dt.date | None = None
 ) -> None:
-    """Render the recent game day list."""
+    """Render the most recent played game days, newest first."""
     today = today or dt.date.today()
     today_iso = today.isoformat()
     print()
-    print(
-        "  "
-        + bold(f"{'#':>2}  {'DATE':<12} {'GAMES':>5}  {'PLAYED':>6}  {'UPCOMING':>8}")
-    )
-    print("  " + dim("-" * 42))
+    print("  " + bold(f"{'#':>2}  {'DATE':<12} {'PLAYED':>6}"))
+    print("  " + dim("-" * 23))
     for index, day in enumerate(gamedays, start=1):
         date_text = str(day["date"])
         marker = dim("  <- today") if date_text == today_iso else ""
         print(
             f"  {index:>2}  {date_text:<12} "
-            f"{int(day['games']):>5}  {int(day['played']):>6}  "
-            f"{int(day['upcoming']):>8}{marker}"
+            f"{int(day['played']):>6}{marker}"
         )
-    print("  " + dim("-" * 42))
-    print("  " + dim("PLAYED = result in gold, UPCOMING = scheduled, not played yet"))
+    print("  " + dim("-" * 23))
+    print("  " + dim("PLAYED = games with a recorded result; newest day first"))
 
 
 def probability_bar(probability: float, width: int = PROBABILITY_BAR_WIDTH) -> str:
@@ -742,7 +738,7 @@ def predict_screen(game_date: str, model_choice: str = "both") -> None:
 
 
 def gameday_screen() -> None:
-    """List recent game days and let the user pick one."""
+    """List the most recently played game days and let the user pick one."""
     while True:
         clear_screen()
         render_header("Predict a game day")
@@ -896,7 +892,7 @@ def main_menu() -> None:
         render_header()
         print()
         print(f"  {bold('[1]')} Setup    - refresh bronze + gold from the NHL API")
-        print(f"  {bold('[2]')} Predict  - pick a game day (past or upcoming)")
+        print(f"  {bold('[2]')} Predict  - pick a played game day")
         print(f"  {bold('[3]')} Model    - artifacts, metrics, and features")
         print(f"  {bold('[4]')} Compare  - backtest every model on recent game days")
         print(f"  {bold('[q]')} Quit")
@@ -924,7 +920,7 @@ def main_menu() -> None:
 
 def print_gamedays(limit: int) -> None:
     """Non-interactive variant of the game day listing."""
-    render_header(f"Game days nearest today (limit {limit})")
+    render_header(f"Most recently played game days (limit {limit})")
     try:
         gamedays = predictor.list_recent_gamedays(limit)
     except predictor.PredictorError as exc:
@@ -987,7 +983,10 @@ def build_parser() -> argparse.ArgumentParser:
         const=RECENT_GAMEDAYS,
         default=None,
         metavar="N",
-        help=f"print the N game days nearest today and exit (default {RECENT_GAMEDAYS})",
+        help=(
+            f"print the N most recently played game days and exit "
+            f"(default {RECENT_GAMEDAYS})"
+        ),
     )
     parser.add_argument(
         "--predict",
