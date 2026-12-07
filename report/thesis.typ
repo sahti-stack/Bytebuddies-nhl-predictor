@@ -4,7 +4,7 @@
 #let language = "fi"
 
 #show: template.frontmatter.with(
-  // Perustiedot (TODO: täydennetään koko nimet ennen lopullista palautusta)
+  // Perustiedot
   authors: ("Joni Helminen, Mitro Vaskela, Panu Eklund",),
   date: datetime.today(),
   language: language,
