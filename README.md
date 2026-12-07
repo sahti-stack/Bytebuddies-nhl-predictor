@@ -13,21 +13,27 @@ Projekti käyttää monoreporakennetta, jota hallitaan **uv**-työkalulla Python
 ```text
 Bytebuddies-nhl-predictor/
 ├── .venv/               # Virtual environment managed by uv (ignored by Git)
+├── artifacts/           # Tallennetut tuotantomallit (.joblib) ja metatiedot (.json)
 ├── data/                # Paikallinen DuckDB-tietokanta ja raakadata (ignored by Git)
-├── dbt_project/         # dbt Medallion -dataputki (DuckDB)
+├── dbt_project/         # dbt Medallion -dataputki (DuckDB, 10 mallia, 47 testiä)
 │   ├── macros/          # Mukautetut Jinja-makrot (mm. skeeman nimeäminen)
-│   └── models/          # Medallion-kerrokset:
-│       ├── bronze/      # 🥉 Raakadatataulut suoraan API-lähteistä
-│       ├── silver/      # 🥈 Puhdistus, tulosliput, lepopäivät ja kuntopuntarit
-│       └── gold/        # 🥇 Koneoppimisvalmis data (gold_games)
+│   ├── models/          # Medallion-kerrokset:
+│   │   ├── bronze/      # 🥉 Raakadatataulut suoraan API-lähteistä
+│   │   ├── silver/      # 🥈 Puhdistus, tulosliput, team lineage, lepopäivät ja kuntopuntarit
+│   │   └── gold/        # 🥇 Koneoppimisvalmis data (gold_games)
+│   └── tests/           # Mukautetut SQL-eheystestit (mm. ARI -> UTA)
 ├── docs/                # Tiimin arkkitehtuuri- ja käyttöohjeet
 │   ├── dbt-ohje.md      # Yksityiskohtainen dbt-käyttöohje
 │   └── dbt_lineage_kaavio.md # Datan sukupuu, arkkitehtuurianalyysi ja perustelut
 ├── notebooks/           # Marimo reaktiiviset tutkimusmuistiot (.py)
 ├── report/              # Typst-raporttipohja (KAMK thesis)
-│   ├── chapters/        # Raportin luvut (mm. projektisuunnitelma ja dataputki)
+│   ├── appendices/      # Raportin liitteet (piirreluettelo, koulutusmetatiedot)
+│   ├── chapters/        # Raportin luvut (Johdanto–Johtopäätökset)
+│   ├── images/          # Raportin kansikuva ja kuvaajat
 │   └── thesis.typ       # Raportin päädokumentti
-├── src/                 # Dataputken Python-lähdekoodit
+├── scripts/             # Mallien arviointi- ja tuotantokoulutusskriptit
+│   └── train_and_save_best_model.py # Tuotantomallien koulutus ja serialisointi
+├── src/                 # Dataputken ja sovelluksen Python-lähdekoodit
 │   ├── ascii_frontend.py # ASCII/ANSI-terminaalikäyttöliittymä (Setup + ennustus)
 │   ├── bronze_ingestion.py # NHL API -tiedonkeruu DuckDB:n Bronze-kerrokseen
 │   └── predictor.py      # Mallin lataus, gold-kyselyt ja ennustaminen
@@ -100,7 +106,7 @@ cd dbt_project
 # Tarkista tietokantayhteys
 uv run dbt debug
 
-# Aja kaikki Medallion-taulut (9 mallia)
+# Aja kaikki Medallion-taulut (10 mallia)
 uv run dbt run
 ```
 
