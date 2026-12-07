@@ -1,3 +1,4 @@
+#metadata("liite-2") <liite-metatiedot>
 Tämä liite esittää tuotantomallien koulutusskriptin (`scripts/train_and_save_best_model.py`) tallentaman metatietotiedoston (`artifacts/model_metadata.json`) keskeisen sisällön ja toistettavuuskomennon.
 
 *Koulutuskomento projektin juurihakemistosta:*
@@ -10,6 +11,9 @@ uv run python scripts/train_and_save_best_model.py
 - `calibrated_ridge_pipeline.joblib`: Kalibroidun Ridge-mallin esikäsittely- ja ennustusputki.
 - `xgboost_model.joblib`: Rinnakkainen XGBoost-luokittelija (`max_depth=3`, `n_estimators=100`, `learning_rate=0.05`).
 - `model_metadata.json`: Arviointimetriikat ja otoskoot (alla).
+
+#show raw.where(block: true): set text(size: 8.5pt)
+#show raw.where(block: true): set par(leading: 0.5em)
 
 ```json
 {

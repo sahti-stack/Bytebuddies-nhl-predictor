@@ -1,11 +1,16 @@
+#metadata("liite-1") <liite-piirteet>
 Tähän liitteeseen on koottu tuotantomallien koulutuksessa ja ennustamisessa (`scripts/train_and_save_best_model.py` ja `src/predictor.py`) käytetyt kultatason (`gold.gold_games`) numeeriset differentiaalipiirteet (koti miinus vieras) sekä kategoriset joukkuemuuttujat.
+
+#show figure.where(kind: table): set block(breakable: true)
+#show table: set text(size: 8.5pt)
+#show table: set par(leading: 0.55em, justify: false)
 
 #figure(
   table(
     columns: (auto, auto, 1fr),
-    inset: 6pt,
+    inset: 4.5pt,
     align: (left, left, left),
-    table.header([*Piirteen nimi*], [*Ryhmä*], [*Määritelmä ja laskentatapa*]),
+    table.header(repeat: true, [*Piirteen nimi*], [*Ryhmä*], [*Määritelmä ja laskentatapa*]),
     [`rest_days_diff`], [Rasitus], [Koti- ja vierasjoukkueen lepopäivien erotus edellisestä ottelusta (`LAG`).],
     [`is_b2b_diff`], [Rasitus], [Peräkkäisten pelipäivien (back-to-back) indikaattorien erotus.],
     [`is_3_in_4_diff`], [Rasitus], [Otteluruuhka: kolmas peli neljään päivään -indikaattorien erotus.],
@@ -30,4 +35,7 @@ Tähän liitteeseen on koottu tuotantomallien koulutuksessa ja ennustamisessa (`
   caption: [Tuotantomalleissa käytetyt syötepiirteet ja niiden ryhmittely.],
 )
 
-Tuotantopiirteiden lisäksi `gold.gold_games`-taulu sisältää tutkimuskokeiluissa (`Tree_based_models.py`, `evaluate_xgoals_models.py`) käytettyjä apusarakkeita, kuten `prior_fenwick_diff`, `rest_days_capped_diff`, `is_rested_vs_tired`, `is_tired_vs_rested`, kylmäkäynnistysliput (`has_min_5_games`, `has_min_10_games`) sekä joukkuekohtaiset koti- ja vierasmetriikat.
+Tuotantopiirteiden lisäksi `gold.gold_games`-taulu sisältää tutkimuskokeiluissa (`Tree_based_models.py`, `evaluate_xgoals_models.py`) käytettyjä apusarakkeita:
+- Edistyneet proksit ja rajoitetut lepopäivät: `prior_fenwick_diff`, `rest_days_capped_diff`
+- Otteluohjelman epätasapainoliput: `is_rested_vs_tired`, `is_tired_vs_rested`
+- Kylmäkäynnistysliput ja joukkuekohtaiset sarakkeet: `has_min_5_games`, `has_min_10_games` sekä erilliset koti- ja vierasmetriikat.

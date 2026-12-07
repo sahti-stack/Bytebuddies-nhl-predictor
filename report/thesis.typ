@@ -76,6 +76,11 @@
 )
 
 /*
+  Sallii pitkien taulukoiden jakautua siististi sivunvaihdon yli ilman rivien päällekkäisyyttä.
+*/
+#show figure.where(kind: table): set block(breakable: true)
+
+/*
   Raportin rakenne noudattaa Johannessonin ja Perjonsin (2014) kehittämistutkimuksen
   raportointirakennetta (KAMK Projekti 2 -ohjeistus).
 */

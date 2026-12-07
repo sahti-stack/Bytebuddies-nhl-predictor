@@ -71,7 +71,7 @@ Kausikohtaisten kokonaistilastojen (pisteprosentti, ylivoima- ja alivoimatehokku
 
 Monikautisen aineiston jatkuvuutta vaaransi Arizona Coyotesin (virallinen `team_id = 53`) muutto Salt Lake Cityyn kaudelle 2024--2025, jolloin organisaatio jatkoi samalla pelaajarungolla ja valmennuksella nimellä Utah Hockey Club (ja kaudella 2025--2026 Utah Mammoth, `team_id = 59`). Ilman jatkuvuusmallinnusta Utahin ensimmäisen kauden kaikki prior-piirteet jäivät puuttuviksi (`NULL`). Ongelma ratkaistiin `silver_team_lineage`-mallilla, joka säilyttää viralliset tunnisteet koskemattomina raportointia varten mutta liittää molemmille tunnisteille yhteisen synteettisen `lineage_id`-avaimen (`53`). Vastaava normalisointi (`ARI -> UTA`) toteutettiin myös koneoppimisputken kategorisessa koodauksessa.
 
-Kultatason lopputulos `gold.gold_games` kokoaa yhteen ottelumetatiedot, tulosliput, kylmäkäynnistysliput (`has_min_5_games`, `has_min_10_games`) sekä koti- ja vierasjoukkueiden väliset differentiaalipiirteet neljästä piirreryhmästä: rasitus- ja lepometriikat, kuluvan kauden kertyvä suorituskyky, lyhyen aikavälin 5 ja 10 ottelun kuntopuntarit sekä edellisen kauden perustasometriikat. Tuotantomalleissa käytettyjen syötepiirteiden luettelo on esitetty liitteessä 1.
+Kultatason lopputulos `gold.gold_games` kokoaa yhteen ottelumetatiedot, tulosliput, kylmäkäynnistysliput (`has_min_5_games`, `has_min_10_games`) sekä koti- ja vierasjoukkueiden väliset differentiaalipiirteet neljästä piirreryhmästä: rasitus- ja lepometriikat, kuluvan kauden kertyvä suorituskyky, lyhyen aikavälin 5 ja 10 ottelun kuntopuntarit sekä edellisen kauden perustasometriikat. Tuotantomalleissa käytettyjen syötepiirteiden luettelo on esitetty #link(<liite-piirteet>)[liitteessä 1].
 
 === Maaliodottaman (xG) arviointi ja proksimuuttujien valinta
 
@@ -114,7 +114,7 @@ Kokeilujen perusteella tuotantokäyttöön valittiin kaksi toisiaan täydentäv�
 + *Calibrated Ridge Classifier ($alpha = 50$, Platt Sigmoid):* Järjestelmän ensisijainen tuotantomalli (`artifacts/best_model.joblib` ja `artifacts/calibrated_ridge_pipeline.joblib`), joka tarjoaa vakaan regularisoinnin ja hyvin kalibroidut todennäköisyydet.
 + *XGBoost Classifier (`max_depth=3`, `n_estimators=100`, `lr=0.05`):* Epälineaarinen rinnakkaismalli (`artifacts/xgboost_model.joblib`), joka kuluttaa täsmälleen samaa esikäsiteltyä piirrematriisia.
 
-Esikäsittelyputki (`SimpleImputer`, `StandardScaler`, `OneHotEncoder` ja piirreluettelo `num_cols`) paketoidaan samaan `.joblib`-kokonaisuuteen kuin ensisijainen malli, mikä eliminoi koulutus- ja ennustusvaiheen välisen piirrevinouman (engl. _training-serving skew_). Jokainen koulutusajo tallentaa myös koneellisesti luettavan `artifacts/model_metadata.json`-tiedoston, johon kirjataan otoskoot sekä validointi- ja testijoukkojen suorituskykymittarit.
+Esikäsittelyputki (`SimpleImputer`, `StandardScaler`, `OneHotEncoder` ja piirreluettelo `num_cols`) paketoidaan samaan `.joblib`-kokonaisuuteen kuin ensisijainen malli, mikä eliminoi koulutus- ja ennustusvaiheen välisen piirrevinouman (engl. _training-serving skew_). Jokainen koulutusajo tallentaa myös koneellisesti luettavan `artifacts/model_metadata.json`-tiedoston, johon kirjataan otoskoot sekä validointi- ja testijoukkojen suorituskykymittarit (ks. #link(<liite-metatiedot>)[liite 2]).
 
 == Ennustusmoottori ja terminaalikäyttöliittymä
 
