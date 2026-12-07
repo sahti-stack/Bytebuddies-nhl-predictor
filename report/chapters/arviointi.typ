@@ -46,7 +46,7 @@ Tuotantoputkessa (`scripts/train_and_save_best_model.py`) koulutettiin molemmat 
   caption: [Tuotantoputken (`train_and_save_best_model.py`) validointi- ja holdout-testitulokset. Parhaat arvot kussakin jaksossa on lihavoitu.],
 ) <tbl-prod-results>
 
-Validointijaksolla molemmat tuotantomallit ylittivät selkeästi kirjallisuuden mukaisen naiivin kotietutason (Log Loss ~0,690, ROC-AUC 0,500) @porela2024 ja saavuttivat NHL-ennustamisen realistisen kärkitason (57,5--59,5 % tarkkuus, ROC-AUC > 0,61). Calibrated Ridge saavutti korkeimman osumatarkkuuden (59,46 %), kun taas XGBoost saavutti marginaalisesti alhaisemman Log Lossin (0,6657 vs. 0,6673) ja korkeamman ROC-AUC:n (0,6171 vs. 0,6111). Tarkempi vertailu samalle aineistolle laskettuihin baseline-malleihin esitetään alaluvussa 4.3.2.
+Validointijaksolla molemmat tuotantomallit ylittivät selkeästi kirjallisuuden mukaisen naiivin kotietutason (Log Loss ~0,690, ROC-AUC 0,500) @porela2024 ja saavuttivat NHL-ennustamisen realistisen kärkitason (57,5--59,5 % tarkkuus, ROC-AUC > 0,61). Calibrated Ridge saavutti korkeimman osumatarkkuuden (59,46 %), kun taas XGBoost saavutti marginaalisesti alhaisemman Log Lossin (0,6657 vs. 0,6673) ja korkeamman ROC-AUC:n (0,6171 vs. 0,6111). Tarkempi vertailu samalle validointijaksolle ja kauden 2024--2025 aineistolle laskettuihin baseline-malleihin esitetään alaluvussa 4.3.2.
 
 === Vertailu baseline-malleihin, regularisointiin ja puumalleihin
 
