@@ -2,29 +2,25 @@
 
 // Aikamuoto tässä luvussa: IMPERFEKTI ("Vaatimukset kerättiin...", "Projekti toteutettiin...").
 // Kertoja: passiivi tai kolmas persoona ("projektiryhmä").
+// Rakenne noudattaa KAMK:n Projektiopinnot 2 -projektisuunnitelmapohjaa ja kattaa samalla
+// Johannessonin ja Perjonsin (2014) luvut Menetelmä sekä Ongelma ja vaatimukset.
 
-== Kehitysmenetelmä ja projektin eteneminen
+Tässä luvussa esiteltiin projektin määrittely, ongelma-analyysi ja vaatimukset, toteutus- ja arviointimenetelmät, aikataulu, resurssit ja viestintä sekä riskienhallinta.
 
-Projekti toteutettiin kehittämistutkimusta (engl. _Design Science Research_) mukailevalla iteratiivisella lähestymistavalla, jossa uutta ohjelmisto- ja koneoppimisartefaktia kehitettiin ja arvioitiin syklisesti suhteessa määriteltyyn käytännön ongelmaan @johannesson2014. Työskentely jakautui neljään päävaiheeseen: (1) ongelman ja datalähteiden rajojen tunnistamiseen, (2) tavoitteiden ja arviointikriteerien asettamiseen, (3) artefaktin inkrementaaliseen toteuttamiseen sekä (4) artefaktin empiiriseen arviointiin aikasarjadatalla.
+== Projektin määrittely
 
-Varsinainen kehitystyö organisoitiin Scrum-viitekehyksen mukaisesti viikon mittaisiin sprintteihin. Sprintit alkoivat torstaisin ja päättyivät keskiviikkoisin sprinttikatselmointiin, retrospektiiviin sekä uuden sprintin suunnitteluun. Projektin tilannetta seurattiin säännöllisissä viikkopalavereissa (vähintään maanantaisin), tehtävienhallintaan käytettiin Jira-työkalua ja päivittäinen viestintä keskitettiin projektille perustetulle Discord-kanavalle. Projektiryhmän henkilöresurssiksi määriteltiin viiden opintopisteen kurssilaajuuden mukaisesti 135 tuntia opiskelijaa kohden (minimivaatimus 70 prosenttia eli noin 95 tuntia).
+=== Ongelma-analyysi ja tavoitteet
 
-Teknologiapinon valinnassa painotettiin toistettavuutta, paikallista suorituskykyä ja tiimin aiempaa osaamista. Python-ympäristön ja riippuvuuksien hallintaan valittiin `uv`-työkalu, datan tutkimiseen reaktiiviset Marimo-muistiot, tiedon esikäsittelyyn `dbt-duckdb` yhdistettynä paikalliseen DuckDB-saraketietokantaan ja taulukkolaskentaan Polars-kirjasto. Koneoppimismallien toteutukseen hyödynnettiin `scikit-learn`-, `xgboost`- ja `catboost`-kirjastoja. Raportointi toteutettiin Typst-ladontajärjestelmällä KAMK:n virallista mallipohjaa käyttäen. Kaikki lähdekoodi, SQL-mallit ja dokumentaatio versionhallittiin yhteisessä Git-repositoriossa.
-
-Artefaktin toimivuuden arviointi suunniteltiin kolmitasoiseksi: dataputken tekninen eheys todennettiin automaattisilla dbt-skeema- ja datatesteillä, koneoppimismallien yleistymiskyky arvioitiin kronologisella opetus-, validointi- ja holdout-jaolla todennäköisyysmittareita (Log Loss, Brier Score, ROC-AUC) käyttäen, ja valmiin sovelluksen toimivuus varmistettiin terminaalikäyttöliittymän ottelupäiväennusteilla sekä liukuvalla takaisintestauksella.
-
-Projektin eettiset näkökulmat huomioitiin jo suunnitteluvaiheessa. Koska urheilutuloksia ennustavat mallit kytkeytyvät julkisessa keskustelussa helposti rahapelaamiseen, projektiryhmä rajasi projektin tiukasti opetukselliseksi ja tieteelliseksi koneoppimiskokeiluksi. Järjestelmään ei integroitu vedonlyöntikertoimia eikä vedonlyöntipalveluita, ja tuotoksen rajoitteet sekä todennäköisyysarvioiden epävarmuus päätettiin dokumentoida läpinäkyvästi. Lisäksi kaikki data noudettiin julkisista rajapinnoista ilman henkilötietoja, ja kutsuja rajoitettiin kohteliailla viiveillä palvelinrasituksen välttämiseksi.
-
-== Ongelma-analyysi ja vaatimukset
-
-Projektin alkuvaiheessa suoritettiin eksploratiivinen data-analyysi (EDA) ja ongelma-analyysi NHL-otteludatan ominaispiirteistä. Analyysissä tunnistettiin neljä juurisyytä, joiden vuoksi NHL-otteluiden ennustaminen on menetelmällisesti haastavaa:
+Projektin tavoitteena oli suunnitella, toteuttaa ja arvioida toistettava ja datavuodoton koneoppimisjärjestelmä NHL:n runkosarjaotteluiden kotivoittotodennäköisyyksien ennustamiseen julkisten NHL-rajapintojen avulla. Projektin alkuvaiheessa suoritettiin eksploratiivinen data-analyysi (EDA) ja ongelma-analyysi NHL-otteludatan ominaispiirteistä. Analyysissä tunnistettiin neljä juurisyytä, joiden vuoksi NHL-otteluiden ennustaminen on menetelmällisesti haastavaa:
 
 + *Korkea satunnaisvaihtelu ja vähämaalisuus:* Jääkiekko-otteluissa tehdään keskimäärin noin 6,0--6,4 maalia ottelua kohden, jolloin yksittäisen ottelun tai 5--10 ottelun otannan lopputuloksiin vaikuttaa voimakkaasti tilastollinen kohina, kuten laukaisu- ja torjuntaprosenttien lyhytaikaiset poikkeamat @vollman2016 @porela2024.
 + *Kotietuharha (luokkien epätasapaino):* Modernissa NHL:ssä kotijoukkue voittaa historiallisesti noin 54,5 prosenttia otteluista @swartz2014. Jos mallia arvioitiin pelkällä luokittelutarkkuudella, jatkuva kotivoiton ennustaminen tuotti näennäisesti korkean tuloksen ilman todellista erottelukykyä.
 + *Aikasarjadatan vuotoriski (Data Leakage):* NHL:n tilastorajapinnat palauttavat joukkueiden kausitilastot koko kauden yli aggregoituina loppuarvoina. Tällaisten tilastojen suora yhdistäminen saman kauden otteluriveihin olisi vuotanut tulevaisuuden tietoa opetusdataan ja vääristänyt arviointituloksia.
 + *Rakenteelliset puutteet ja organisaatiomuutokset:* Julkisesta NHL-rajapinnasta puuttuivat ennakkotiedot pelaajien loukkaantumisista ja aloittavista maalivahdeista. Lisäksi Arizona Coyotesin (ARI) siirtyminen Utah Hockey Clubiksi (UTA) kaudelle 2024--2025 katkaisi joukkueen tilastohistorian ilman erillistä jatkuvuusmallinnusta.
 
-Ongelma-analyysin pohjalta artefaktille määriteltiin konkreettiset toiminnalliset ja ei-toiminnalliset vaatimukset, jotka on koottu taulukkoon @tbl-requirements.
+=== Vaatimukset
+
+Ongelma-analyysin pohjalta artefaktille määriteltiin konkreettiset toiminnalliset ja laadulliset vaatimukset, jotka on koottu taulukkoon @tbl-requirements.
 
 #figure(
   table(
@@ -42,17 +38,37 @@ Ongelma-analyysin pohjalta artefaktille määriteltiin konkreettiset toiminnalli
   caption: [Ongelma-analyysin pohjalta artefaktille asetetut keskeiset vaatimukset.],
 ) <tbl-requirements>
 
-== Aikataulu ja toteutuneet sprintit
+=== Eettiset näkökulmat
+
+Projektin eettiset näkökulmat huomioitiin jo suunnitteluvaiheessa. Koska urheilutuloksia ennustavat mallit kytkeytyvät julkisessa keskustelussa helposti rahapelaamiseen, projektiryhmä rajasi projektin tiukasti opetukselliseksi ja tieteelliseksi koneoppimiskokeiluksi. Järjestelmään ei integroitu vedonlyöntikertoimia eikä vedonlyöntipalveluita, ja tuotoksen rajoitteet sekä todennäköisyysarvioiden epävarmuus päätettiin dokumentoida läpinäkyvästi. Lisäksi kaikki data noudettiin julkisista rajapinnoista ilman henkilötietoja, ja kutsuja rajoitettiin kohteliailla viiveillä palvelinrasituksen välttämiseksi.
+
+== Aikataulu ja toteutus
+
+=== Kehitys- ja arviointimenetelmät
+
+Projekti toteutettiin kehittämistutkimusta (engl. _Design Science Research_) mukailevalla iteratiivisella lähestymistavalla, jossa uutta ohjelmisto- ja koneoppimisartefaktia kehitettiin ja arvioitiin syklisesti suhteessa määriteltyyn käytännön ongelmaan @johannesson2014. Työskentely jakautui neljään päävaiheeseen: (1) ongelman ja datalähteiden rajojen tunnistamiseen, (2) tavoitteiden ja arviointikriteerien asettamiseen, (3) artefaktin inkrementaaliseen toteuttamiseen sekä (4) artefaktin empiiriseen arviointiin aikasarjadatalla.
+
+Teknologiapinon valinnassa painotettiin toistettavuutta, paikallista suorituskykyä ja tiimin aiempaa osaamista. Python-ympäristön ja riippuvuuksien hallintaan valittiin `uv`-työkalu, datan tutkimiseen reaktiiviset Marimo-muistiot, tiedon esikäsittelyyn `dbt-duckdb` yhdistettynä paikalliseen DuckDB-saraketietokantaan ja taulukkolaskentaan Polars-kirjasto. Koneoppimismallien toteutukseen hyödynnettiin `scikit-learn`-, `xgboost`- ja `catboost`-kirjastoja. Raportointi toteutettiin Typst-ladontajärjestelmällä KAMK:n virallista mallipohjaa käyttäen.
+
+Artefaktin toimivuuden arviointi suunniteltiin kolmitasoiseksi: dataputken tekninen eheys todennettiin automaattisilla dbt-skeema- ja datatesteillä, koneoppimismallien yleistymiskyky arvioitiin kronologisella opetus-, validointi- ja holdout-jaolla todennäköisyysmittareita (Log Loss, Brier Score, ROC-AUC) käyttäen, ja valmiin sovelluksen toimivuus varmistettiin terminaalikäyttöliittymän ottelupäiväennusteilla sekä liukuvalla takaisintestauksella.
+
+=== Aikataulu ja toteutuneet sprintit
 
 Projektin kokonaisaikataulu rakennettiin kurssin välitavoitteiden ympärille: projektisuunnitelman esitys pidettiin 2.11.2026, ensimmäinen sprinttiesitys 16.11.2026, toinen sprinttiesitys 30.11.2026, loppuesitys ajoitettiin päivämäärälle 14.12.2026 ja lopullisten palautusten määräajaksi asetettiin 31.12.2026.
 
-Kehitystyö eteni kuuden viikon mittaisen sprintin kautta:
+Kehitystyö organisoitiin Scrum-viitekehyksen mukaisesti kuuteen viikon mittaiseen sprinttiin:
 - *Sprint 0 (29.10.--4.11.):* Kehitysympäristön (`uv`, DuckDB, dbt, Marimo, Typst), Jira-työtilan ja projektisuunnitelman valmistelu sekä datalähteiden alustava kartoitus.
 - *Sprint 1 (5.11.--11.11.):* NHL API -rajapintojen tutkiminen, Bronze-tiedonkeruun toteutus, ensimmäinen eksploratiivinen data-analyysi sekä ensimmäinen joukkueidentiteetteihin perustuva baseline-malli.
 - *Sprint 2 (12.11.--18.11.):* Medallion-dataputken (Bronze--Silver--Gold) viimeistely, harjoituskauden otteluiden suodatus, datavuodon poisto prior-kausien ja ikkunafunktioiden avulla sekä `silver_team_lineage`-jatkuvuusmallin toteutus.
 - *Sprint 3 (19.11.--25.11.):* Laaja mallinnus- ja vertailuvaihe: lineaaristen ja todennäköisyyspohjaisten mallien, puupohjaisten mallien sekä Elo-luokituksen tutkimus, L1/Gain-piirreanalyysi ja tuotantomallien koulutus- ja serialisointiskriptin toteutus.
 - *Sprint 4 (26.11.--2.12.):* Ennustusmoottorin (`src/predictor.py`) ja rinnakkaista mallivertailua tukevan ASCII-terminaalikäyttöliittymän (`src/ascii_frontend.py`) toteutus.
 - *Sprint 5 (3.12.--9.12.):* Järjestelmän kokonaistestaus, tulosten dokumentointi, loppuraportin kirjoittaminen ja loppuesityksen valmistelu.
+
+== Resurssit ja viestintä
+
+Projektiryhmä koostui kolmesta tieto- ja viestintätekniikan insinööriopiskelijasta. Henkilöresurssiksi määriteltiin viiden opintopisteen kurssilaajuuden mukaisesti 135 tuntia opiskelijaa kohden (minimivaatimus 70 prosenttia eli noin 95 tuntia).
+
+Sprintit alkoivat torstaisin ja päättyivät keskiviikkoisin sprinttikatselmointiin, retrospektiiviin sekä uuden sprintin suunnitteluun. Projektin tilannetta seurattiin säännöllisissä viikkopalavereissa (vähintään maanantaisin). Tehtävien ja työjonon (backlog) hallintaan käytettiin Jira-projektinhallintatyökalua, päivittäinen viestintä keskitettiin projektille perustetulle Discord-kanavalle, ja kaikki lähdekoodi, SQL-mallit, tutkimusmuistiot sekä raporttidokumentaatio versionhallittiin yhteisessä Git-repositoriossa.
 
 == Riskienhallinta
 
