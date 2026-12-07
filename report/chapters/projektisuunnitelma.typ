@@ -1,86 +1,75 @@
 = Projektisuunnitelma
 
-== Projektin määrittely
+// Aikamuoto tässä luvussa: IMPERFEKTI ("Vaatimukset kerättiin...", "Projekti toteutettiin...").
+// Kertoja: passiivi tai kolmas persoona ("projektiryhmä").
 
-Projektin tavoitteena on prosessoida ja löytää tuoreesta NHL:n raakadatasta koneoppimisen avulla pelitapahtumista riippuvuuksia, joita on vaikea havaita. Tiedonkeruussa käytämme `nhl-api-py` 3.6.0 -kirjastoa, joka käyttää NHL:n virallisia API-rajapintoja.
+== Kehitysmenetelmä ja projektin eteneminen
 
-Ensimmäisessä vaiheessa rakennamme dataputken ja mallin, joka pyrkii ennustamaan koti- ja vieraspelin tuloksia sekä maalimääriä. Tämä toimii proof-of-concept- ja baseline-mallina, josta voimme todeta, että dataputkemme toimii alusta loppuun saakka. Lopullinen ennustuskohde lyödään lukkoon tämän vaiheen päätyttyä, kun dataputki on todettu toimivaksi ja olemme tutustuneet dataan riittävän syvällisesti.
+Projekti toteutettiin kehittämistutkimusta (engl. _Design Science Research_) mukailevalla iteratiivisella lähestymistavalla, jossa uutta ohjelmisto- ja koneoppimisartefaktia kehitettiin ja arvioitiin syklisesti suhteessa määriteltyyn käytännön ongelmaan @johannesson2014. Työskentely jakautui neljään päävaiheeseen: (1) ongelman ja datalähteiden rajojen tunnistamiseen, (2) tavoitteiden ja arviointikriteerien asettamiseen, (3) artefaktin inkrementaaliseen toteuttamiseen sekä (4) artefaktin empiiriseen arviointiin aikasarjadatalla.
 
-Datan tutkimiseen käytämme Marimo-notebookeja, joiden avulla etsimme datasta sellaisia piirteitä, jotka auttavat mallin opettamisessa.
+Varsinainen kehitystyö organisoitiin Scrum-viitekehyksen mukaisesti viikon mittaisiin sprintteihin. Sprintit alkoivat torstaisin ja päättyivät keskiviikkoisin sprinttikatselmointiin, retrospektiiviin sekä uuden sprintin suunnitteluun. Projektin tilannetta seurattiin säännöllisissä viikkopalavereissa (vähintään maanantaisin), tehtävienhallintaan käytettiin Jira-työkalua ja päivittäinen viestintä keskitettiin projektille perustetulle Discord-kanavalle. Projektiryhmän henkilöresurssiksi määriteltiin viiden opintopisteen kurssilaajuuden mukaisesti 135 tuntia opiskelijaa kohden (minimivaatimus 70 prosenttia eli noin 95 tuntia).
 
-Dataputken rakennamme dbt:n päälle, koska kaikilla on kokemusta siitä ja se toimii erinomaisesti tällaisessa koneoppimisprojektissa. Käytämme medallion-arkkitehtuuria:
+Teknologiapinon valinnassa painotettiin toistettavuutta, paikallista suorituskykyä ja tiimin aiempaa osaamista. Python-ympäristön ja riippuvuuksien hallintaan valittiin `uv`-työkalu, datan tutkimiseen reaktiiviset Marimo-muistiot, tiedon esikäsittelyyn `dbt-duckdb` yhdistettynä paikalliseen DuckDB-saraketietokantaan ja taulukkolaskentaan Polars-kirjasto. Koneoppimismallien toteutukseen hyödynnettiin `scikit-learn`-, `xgboost`- ja `catboost`-kirjastoja. Raportointi toteutettiin Typst-ladontajärjestelmällä KAMK:n virallista mallipohjaa käyttäen. Kaikki lähdekoodi, SQL-mallit ja dokumentaatio versionhallittiin yhteisessä Git-repositoriossa.
 
-- *Pronssitasolle* tuomme raakadatan API-rajapinnoista itsellemme.
-- *Hopeatasolla* siivoamme ja rikastamme dataa piirremuokkauksen keinoin, jotta se oppii aineistosta huomattavasti raakadataa syvemmin.
-- *Kultatasolla* meillä on valmiiksi käsitelty data, joka voidaan syöttää koneoppimismalleille.
+Artefaktin toimivuuden arviointi suunniteltiin kolmitasoiseksi: dataputken tekninen eheys todennettiin automaattisilla dbt-skeema- ja datatesteillä, koneoppimismallien yleistymiskyky arvioitiin kronologisella opetus-, validointi- ja holdout-jaolla todennäköisyysmittareita (Log Loss, Brier Score, ROC-AUC) käyttäen, ja valmiin sovelluksen toimivuus varmistettiin terminaalikäyttöliittymän ottelupäiväennusteilla sekä liukuvalla takaisintestauksella.
 
-== Aikataulu ja toteutus
+Projektin eettiset näkökulmat huomioitiin jo suunnitteluvaiheessa. Koska urheilutuloksia ennustavat mallit kytkeytyvät julkisessa keskustelussa helposti rahapelaamiseen, projektiryhmä rajasi projektin tiukasti opetukselliseksi ja tieteelliseksi koneoppimiskokeiluksi. Järjestelmään ei integroitu vedonlyöntikertoimia eikä vedonlyöntipalveluita, ja tuotoksen rajoitteet sekä todennäköisyysarvioiden epävarmuus päätettiin dokumentoida läpinäkyvästi. Lisäksi kaikki data noudettiin julkisista rajapinnoista ilman henkilötietoja, ja kutsuja rajoitettiin kohteliailla viiveillä palvelinrasituksen välttämiseksi.
 
-*Tärkeät päivämäärät ja välitavoitteet:*
+== Ongelma-analyysi ja vaatimukset
 
-- *2.11.2026:* Projektisuunnitelman esitys parillisille tiimeille (parillisuusehto: Kakkosen jakojäännös tiiminumerosta on nolla)
-- *16.11.2026:* Sprint-esitys 1
-- *30.11.2026:* Sprint-esitys 2
-- *14.12.2026:* Loppuesitykset (\~10 tiimiä, 15 min/esitys)
-- *31.12.2026:* Deadline kaikille palautuksille viimeistään klo 23:59
+Projektin alkuvaiheessa suoritettiin eksploratiivinen data-analyysi (EDA) ja ongelma-analyysi NHL-otteludatan ominaispiirteistä. Analyysissä tunnistettiin neljä juurisyytä, joiden vuoksi NHL-otteluiden ennustaminen on menetelmällisesti haastavaa:
 
-*Sprinttiaikataulu:*
++ *Korkea satunnaisvaihtelu ja vähämaalisuus:* Jääkiekko-otteluissa tehdään keskimäärin noin 6,0--6,4 maalia ottelua kohden, jolloin yksittäisen ottelun tai 5--10 ottelun otannan lopputuloksiin vaikuttaa voimakkaasti tilastollinen kohina, kuten laukaisu- ja torjuntaprosenttien lyhytaikaiset poikkeamat @vollman2016 @porela2024.
++ *Kotietuharha (luokkien epätasapaino):* Modernissa NHL:ssä kotijoukkue voittaa historiallisesti noin 54,5 prosenttia otteluista @swartz2014. Jos mallia arvioitiin pelkällä luokittelutarkkuudella, jatkuva kotivoiton ennustaminen tuotti näennäisesti korkean tuloksen ilman todellista erottelukykyä.
++ *Aikasarjadatan vuotoriski (Data Leakage):* NHL:n tilastorajapinnat palauttavat joukkueiden kausitilastot koko kauden yli aggregoituina loppuarvoina. Tällaisten tilastojen suora yhdistäminen saman kauden otteluriveihin olisi vuotanut tulevaisuuden tietoa opetusdataan ja vääristänyt arviointituloksia.
++ *Rakenteelliset puutteet ja organisaatiomuutokset:* Julkisesta NHL-rajapinnasta puuttuivat ennakkotiedot pelaajien loukkaantumisista ja aloittavista maalivahdeista. Lisäksi Arizona Coyotesin (ARI) siirtyminen Utah Hockey Clubiksi (UTA) kaudelle 2024--2025 katkaisi joukkueen tilastohistorian ilman erillistä jatkuvuusmallinnusta.
 
-- *Sprint 0 (29.10.-4.11.):* Tutkitaan dataa ja loihditaan tämä artefakti kohdilleen. Jiran valmistelu. Kehitysympäristön valmistelu.
-- *Sprint 1 (5.11.-11.11.):* Datan EDA ja MVP valmiiksi
-- *Sprint 2 (12.11.-18.11.):* Datan valmistelu lopulliseen muotoonsa
-- *Sprint 3 (19.11.-25.11.):* Eri mallien lopputulosten vertailu ja mallien hienosäätäminen
-- *Sprint 4 (26.11.-2.12.):* Frontti
-- *Sprint 5 (3.12.-9.12.):* Loppuviimeistelyt (Sprinttejä saatetaan lisätä tarpeen vaatiessa)
+Ongelma-analyysin pohjalta artefaktille määriteltiin konkreettiset toiminnalliset ja ei-toiminnalliset vaatimukset, jotka on koottu taulukkoon @tbl-requirements.
 
-Projekti toteutetaan Scrum-viitekehyksen mukaisesti. Sprinttien pituudet määriteltiin viikon pituisiksi. Sprintit alkavat torstaisin ja loppuvat keskiviikkoisin katselmoinnin ja retrospektiivin jälkeen uuden sprintin suunnitteluun. Dailyja ainakin maanantaisin.
+#figure(
+  table(
+    columns: (auto, auto, 1fr),
+    inset: 7pt,
+    align: (left, left, left),
+    table.header([*Tunnus*], [*Tyyppi*], [*Vaatimuksen kuvaus*]),
+    [V1], [Toiminnallinen], [Järjestelmä noutaa NHL:n ottelu-, kausitilasto- ja edistyneet hallintatilastot (Corsi, Fenwick, PDO) automaattisesti paikalliseen DuckDB-tietokantaan.],
+    [V2], [Toiminnallinen], [Dataputki muuntaa raakadatan Medallion-kerrosten (Bronze--Silver--Gold) kautta koneoppimisvalmiiksi tauluksi ilman tulevaisuuden datavuotoa.],
+    [V3], [Toiminnallinen], [Järjestelmä ennustaa runkosarjaotteluiden kotivoittotodennäköisyydet vähintään kahdella vertailtavalla koneoppimismallilla ja tallentaa mallit toistettavasti levyartefakteiksi.],
+    [V4], [Toiminnallinen], [Loppukäyttäjä voi päivittää datan, tarkastella ottelupäivien ennusteita ja ajaa historiallisen takaisintestauksen paikallisessa käyttöliittymässä.],
+    [V5], [Laadullinen], [Koneoppimismallien on ylitettävä naiivi kotietubaseline kalibroidun todennäköisyystappion (Log Loss ja Brier Score) mittareilla tiukalla aikasarjajaolla.],
+    [V6], [Laadullinen], [Dataputken eheys varmistetaan automaattisilla dbt-skeema- ja datatesteillä, ja koko putken on oltava ajettavissa paikallisesti ilman pilvipalvelimia.],
+  ),
+  caption: [Ongelma-analyysin pohjalta artefaktille asetetut keskeiset vaatimukset.],
+) <tbl-requirements>
 
-== Resurssit ja viestintä
+== Aikataulu ja toteutuneet sprintit
 
-Resursseiksi on määritelty 5 opintopisteen mukainen 135 tuntia per opiskelija, josta minimissään 70 %, \~95 h.
+Projektin kokonaisaikataulu rakennettiin kurssin välitavoitteiden ympärille: projektisuunnitelman esitys pidettiin 2.11.2026, ensimmäinen sprinttiesitys 16.11.2026, toinen sprinttiesitys 30.11.2026, loppuesitys ajoitettiin päivämäärälle 14.12.2026 ja lopullisten palautusten määräajaksi asetettiin 31.12.2026.
 
-Viestintään käytetään pääsääntöisesti Discordiin tarkoitukseen perustettua kanavaa.
+Kehitystyö eteni kuuden viikon mittaisen sprintin kautta:
+- *Sprint 0 (29.10.--4.11.):* Kehitysympäristön (`uv`, DuckDB, dbt, Marimo, Typst), Jira-työtilan ja projektisuunnitelman valmistelu sekä datalähteiden alustava kartoitus.
+- *Sprint 1 (5.11.--11.11.):* NHL API -rajapintojen tutkiminen, Bronze-tiedonkeruun toteutus, ensimmäinen eksploratiivinen data-analyysi sekä ensimmäinen joukkueidentiteetteihin perustuva baseline-malli.
+- *Sprint 2 (12.11.--18.11.):* Medallion-dataputken (Bronze--Silver--Gold) viimeistely, harjoituskauden otteluiden suodatus, datavuodon poisto prior-kausien ja ikkunafunktioiden avulla sekä `silver_team_lineage`-jatkuvuusmallin toteutus.
+- *Sprint 3 (19.11.--25.11.):* Laaja mallinnus- ja vertailuvaihe: lineaaristen ja todennäköisyyspohjaisten mallien, puupohjaisten mallien sekä Elo-luokituksen tutkimus, L1/Gain-piirreanalyysi ja tuotantomallien koulutus- ja serialisointiskriptin toteutus.
+- *Sprint 4 (26.11.--2.12.):* Ennustusmoottorin (`src/predictor.py`) ja rinnakkaista mallivertailua tukevan ASCII-terminaalikäyttöliittymän (`src/ascii_frontend.py`) toteutus.
+- *Sprint 5 (3.12.--9.12.):* Järjestelmän kokonaistestaus, tulosten dokumentointi, loppuraportin kirjoittaminen ja loppuesityksen valmistelu.
 
 == Riskienhallinta
 
-Riskienhallinta on olennainen osa jokaista ohjelmistokehitys- ja koneoppimisprojektia. Tässä osiossa käymme läpi keskeisimmät tunnistetut riskit NHL-ennustusprojektissamme sekä suunnitellut toimenpiteet niiden hallitsemiseksi.
+Suunnitteluvaiheessa tunnistettiin kuusi keskeistä projektiriskiä, joille määriteltiin ennakoivat hallintakeinot. Taulukko @tbl-risks tiivistää tunnistetut riskit sekä niiden toteutetut hallintatoimenpiteet projektin aikana.
 
-=== API-riski - Epävirallisen rajapinnan käyttö
-
-NHL:n julkinen API on epävirallinen ja dokumentoimaton, eli NHL voi sulkea tai muuttaa sen milloin tahansa ilman ennakkovaroitusta. Tämä on projektin merkittävin tekninen riski.
-
-*Hallintakeino:* Kaikki haettava data tallennetaan paikalliseen DuckDB-tietokantaan heti ensimmäisen haun jälkeen. Näin projekti ei ole riippuvainen API:n jatkuvasta saatavuudesta, ja data säilyy vaikka rajapinta muuttuisi.
-
-=== Puuttuva tieto - Loukkaantumiset ja kokoonpanot
-
-NHL:n julkisessa APIssa ei ole loukkaantumistietoja eikä virallisia kokoonpanotietoja ennen ottelua. Tämä on merkittävä puute ennustemallin näkökulmasta, sillä pelaajien kunto vaikuttaa ottelutuloksiin.
-
-*Hallintakeino:* Tunnistamme ja dokumentoimme rajoituksen avoimesti. Loppuraportissa kerromme selkeästi, että malli ei pysty ottamaan loukkaantumisia huomioon. Tämä on realistinen ja rehellinen tapa käsitellä ongelmaa. Tulevaisuudessa voisi harkita kolmannen osapuolen lähteiden käyttöä.
-
-=== Malliriski - Ylisovittaminen (Overfitting)
-
-Koneoppimismalli voi "oppia ulkoa" yhden kauden erityispiirteet sen sijaan, että se oppii yleistettäviä lainalaisuuksia. Tämä johtaa tilanteeseen, jossa malli toimii hyvin koulutusdatajoukolla mutta huonosti oikeilla otteluilla.
-
-*Hallintakeino:* Käytämme ns. cross-season-validointia, jossa koulutamme mallin esim. kausilla 2018-2023 ja testaamme sen kausi 2023-2024 -datalla. Tämä on oikea tapa mitata mallin todellista yleistymiskykyä.
-
-=== Datariski - Luokkien epätasapaino
-
-NHL:ssä kotijoukkue voittaa tilastollisesti useammin kuin vierasjoukkue. Jos malli oppii tämän harhan, se voi ennustaa kotijoukkueen voiton lähes aina, mikä näyttää hyvältä tilastoissa mutta ei ole hyödyllinen ennuste.
-
-*Hallintakeino:* Käytämme mallien arviointiin tarkoituksenmukaisia mittareita kuten F1-scorea ja ROC-AUC:ta pelkän tarkkuuden (accuracy) sijaan. Tarvittaessa tasapainottamme luokkia painotuksilla (class weights).
-
-=== Projektiriski - Laajuuden hallinta
-
-Koneoppimisprojekteissa on tyypillistä, että uusia ideoita ja ominaisuuksia tulee mieleen koko ajan. Ilman selkeää priorisointia projektin laajuus kasvaa hallitsemattomasti.
-
-*Hallintakeino:* Käytämme Jira-projektihallintatyökalua sprinttien hallintaan. Kaikki uudet ideat lisätään backlogiin, mutta toteutettavat tehtävät päätetään sprint-suunnittelussa. Näin pysymme aikataulussa ja fokus pysyy oikeissa asioissa.
-
-=== Eettinen riski - Ennustetyökalun väärinkäyttö
-
-Ottelutuloksia ennustava malli voidaan yhdistää uhkapelaamiseen. Vaikka projekti on opetustarkoituksessa, on tärkeää tiedostaa tämä riski.
-
-*Hallintakeino:* Loppuraportissa ja mahdollisessa sovelluksessa lisätään selkeä disclaimer, jossa todetaan, että kyseessä on oppimisprojekti eikä vedonlyöntisuositus. Emme integroi projektia mihinkään vedonlyöntipalveluun.
-
-=== Yhteenveto
-
-Olemme tunnistaneet kuusi keskeistä riskiä: API-riski, puuttuva tieto, ylisovittaminen, luokkien epätasapaino, laajuuden hallinta sekä eettinen vastuu. Jokaiselle riskille on suunniteltu hallintakeino. Suurin avoin riski on loukkaantumistietojen puuttuminen - sen hyväksymme ja dokumentoimme avoimesti sen sijaan, että yrittäisimme piilottaa sen.
+#figure(
+  table(
+    columns: (auto, 1fr, 1fr),
+    inset: 7pt,
+    align: (left, left, left),
+    table.header([*Riski*], [*Kuvaus ja vaikutus*], [*Toteutettu hallintakeino*]),
+    [API-riski], [NHL:n julkinen rajapinta on dokumentoimaton ja voi muuttua tai sulkeutua (kuten vanha `statsapi` vuonna 2023).], [Kaikki noudettu raakadata tallennettiin pysyvästi paikalliseen DuckDB-tietokantaan Bronze-kerrokseen heti ensimmäisen haun yhteydessä.],
+    [Puuttuva pelaajadata], [Rajapinnasta puuttuivat ennakkotiedot loukkaantumisista ja aloittavista maalivahdeista.], [Rajoite dokumentoitiin avoimesti ja sen vaikutus analysoitiin tulosten virheanalyysissä ilman harhaanjohtavia oletuksia.],
+    [Ylisovittaminen ja datavuoto], [Malli voi oppia ulkoa yhden kauden kohinan tai saada piirteissä tietoa tulevaisuudesta.], [Käytettiin tiukkaa kronologista aikasarjajakoa, `ROWS ... AND 1 PRECEDING` -ikkunointia, prior-kauden metriikoita ja $L_1$/$L_2$-regularisointia.],
+    [Kotietuharha], [Kotijoukkueen ~54,5 prosentin voitto-osuus vääristää pelkän tarkkuusmittarin tulkintaa.], [Ensisijaisiksi arviointimittareiksi valittiin Log Loss, Brier Score ja ROC-AUC, ja malleja verrattiin suoraan naiiviin kotietubaselineen.],
+    [Laajuuden kasvu], [Koneoppimisprojektissa uusien piirteiden ja mallien kokeilut voivat viivästyttää toimitusta.], [Uudet ideat (esim. natiivi PBP-koordinaattien xG ja Elo-toteutus) kirjattiin backlogiin ja priorisoitiin Jira-sprinttisuunnittelussa.],
+    [Eettinen väärinkäyttö], [Otteluennusteita voidaan virheellisesti tulkita vedonlyöntisuosituksiksi.], [Sovellus ja raportti rajattiin oppimisprojektiksi ilman vedonlyönti-integraatioita, ja tulokset esitettiin epävarmuutta kuvaavina todennäköisyyksinä.],
+  ),
+  caption: [Projektin keskeiset tunnistetut riskit ja niiden toteutetut hallintakeinot.],
+) <tbl-risks>

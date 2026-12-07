@@ -1,0 +1,89 @@
+= Arviointi
+
+// Aikamuoto tässä luvussa: IMPERFEKTI ("Malleja arvioitiin...", "Validointijaksolla saavutettiin...").
+// Tyyli: Tiukka empiirinen raportointi, tulostaulukot, erillinen virheanalyysi (Error Analysis).
+
+Tässä luvussa arvioitiin kehitetyn artefaktin tekninen eheys ja koneoppimismallien ennustekyky. Arviointi jaettiin neljään osa-alueeseen: dataputken laadunvarmistukseen, mallien empiiriseen vertailuun aikasarjajaolla, syventävään virheanalyysiin (mukaan lukien konseptiajautuma) sekä käyttöliittymän toiminnalliseen todentamiseen.
+
+== Arviointiasetelma ja mittarit
+
+Urheiludatan aikasarjaluonteen vuoksi satunnainen ristiinvalidointi olisi aiheuttanut vakavaa datavuotoa tulevaisuudesta menneisyyteen. Kaikki projektin mallit arvioitiin tiimissä sovitulla tiukalla kronologisella jaolla runkosarjaotteluille (`is_played = true`, `game_type = 2`):
+- *Opetusjoukko (Train):* Ottelupäivät 30.11.2024 saakka (monikautisessa tuotantokoulutuksessa kaudet 2022--2023, 2023--2024 ja kauden 2024--2025 alku, yhteensä N = 3~010 ottelua; yksittäisen kauden 2024--2025 lineaarikokeiluissa N = 386).
+- *Validointijoukko (Validation):* 1.12.2024--28.2.2025 (N = 560 ottelua), jota käytettiin hyperparametrien (esim. $C$, $alpha$, puun syvyys) säätöön ja tuotantomallien valintaan.
+- *Testijoukko (Holdout Test):* 1.3.2025 eteenpäin (täydessä monikautisessa aineistossa kauden 2024--2025 loppu, kausi 2025--2026 sekä kauden 2026--2027 alku, yhteensä N = 1~939 ottelua; yksittäisen kauden 2024--2025 lopussa N = 366). Testijoukkoa ei käytetty mallien koulutuksessa eikä hyperparametrien valinnassa.
+
+Koska luokkajakauma NHL:ssä on epätasapainoinen kotiedun vuoksi (~54,5 % kotivoittoja) @swartz2014, mallien ensisijaisiksi arviointimittareiksi valittiin aidot todennäköisyyspisteytyssäännöt (engl. _proper scoring rules_) @niculescu2005 @porela2024:
+- *Log Loss (ristientropia):* Rankaisee voimakkaasti itsevarmoista mutta vääristä todennäköisyysarvioista. Kolikonheiton arvo on $ln(2) approx 0","6931$ ja naiivin kotietupriorin arvo tyypillisesti noin 0,682--0,690.
+- *Brier Score:* Ennustetun todennäköisyyden ja toteutuneen binäärituloksen keskineliövirhe (pienempi on parempi; kolikonheitto 0,2500). Mittaa samanaikaisesti todennäköisyyksien kalibrointia ja tarkkuutta.
+- *ROC-AUC:* Mittaa mallin järjestys- ja erottelukykyä yli kaikkien kynnysarvojen (0,500 = satunnainen arvaus).
+- *Accuracy (%):* Binäärisen 0,50-kynnyksen osumatarkkuus, jota raportoitiin toissijaisena tulkintamittarina.
+
+== Dataputken laadunvarmistus ja suorituskyky
+
+Medallion-dataputken oikeellisuus varmennettiin 47 automaattisella dbt-testillä (`dbt test`), jotka kattoivat Bronze-, Silver- ja Gold-kerrokset. Testit tarkistivat pääavainten uniikkiuden (`game_id`), kriittisten kenttien täydellisyyden (`not_null`), tuloslippujen loogisen eheyden sekä joukkuejatkuvuuden auditoinnin: testeillä varmistettiin, ettei mikään `(season, lineage_id)`-pari vastannut useampaa virallista joukkuetta ja että Utah Hockey Clubin (UTA) kauden 2024--2025 prior-metriikat vastasivat täsmällisesti Arizona Coyotesin (ARI) kauden 2023--2024 tilastoja.
+
+Suorituskykytestauksessa koko 10 dbt-mallin ketjun ajaminen paikallisella DuckDB-tietokannalla kesti yhden kauden aineistolla (1~504 ottelua ja 32 joukkueen metriikat) keskimäärin 1,08 sekuntia. Nopea suoritusaika mahdollisti piirremuokkausten ja datavuotokorjausten nopean iteroinnin ilman ulkoista laskentainfrastruktuuria.
+
+== Mallien empiirinen vertailu
+
+=== Tuotantomallien tulokset täydellä monikautisella aineistolla
+
+Tuotantoputkessa (`scripts/train_and_save_best_model.py`) koulutettiin molemmat lopulliset ehdokasmallit täydellä monikautisella aineistolla (opetus N = 3~010, validointi N = 560, holdout-testi N = 1~939) samalla 19 numeerisen piirteen ja joukkueidentiteettien matriisilla. Tulokset on esitetty taulukossa @tbl-prod-results.
+
+#figure(
+  table(
+    columns: (auto, auto, auto, auto, auto, auto),
+    inset: 6pt,
+    align: (left, left, right, right, right, right),
+    table.header(
+      [*Malli*], [*Aineisto (N)*], [*Log Loss*], [*Brier*], [*ROC-AUC*], [*Tarkkuus*],
+    ),
+    [Calibrated Ridge ($alpha = 50$)], [Validointi (560)], [0,6673], [0,2377], [0,6111], [*59,46 %*],
+    [XGBoost (`depth=3`)], [Validointi (560)], [*0,6657*], [*0,2368*], [*0,6171*], [57,50 %],
+    [Calibrated Ridge ($alpha = 50$)], [Holdout-testi (1~939)], [0,6893], [0,2479], [*0,5660*], [54,67 %],
+    [XGBoost (`depth=3`)], [Holdout-testi (1~939)], [*0,6885*], [*0,2474*], [0,5647], [*54,87 %*],
+  ),
+  caption: [Tuotantoputken (`train_and_save_best_model.py`) validointi- ja holdout-testitulokset. Parhaat arvot kussakin jaksossa on lihavoitu.],
+) <tbl-prod-results>
+
+Validointijaksolla molemmat tuotantomallit ylittivät selkeästi naiivin kotietutason (Log Loss ~0,690, Brier ~0,248, ROC-AUC 0,500) ja saavuttivat kirjallisuuden mukaisen NHL-ennustamisen realistisen kärkitason (57,5--59,5 % tarkkuus, ROC-AUC > 0,61) @porela2024. Calibrated Ridge saavutti korkeimman osumatarkkuuden (59,46 %), kun taas XGBoost saavutti marginaalisesti alhaisemman Log Lossin (0,6657 vs. 0,6673) ja korkeamman ROC-AUC:n (0,6171 vs. 0,6111).
+
+=== Vertailu baseline-malleihin, regularisointiin ja puumalleihin
+
+Yksittäisen kauden 2024--2025 lineaaristen mallien vertailukokeiluissa (`notebooks/linear_and_probabilistic_models.py`, opetus N = 386, validointi N = 560, kauden lopun testi N = 366) todennettiin, että koneoppimismallit paransivat ennusteita sekä naiiviin kotietuprioriin että sarjataulukkobaselineen nähden:
+- *Naiivi kotietupriori ($p approx 0","54$):* Kauden lopun testijoukon Log Loss oli 0,6818, Brier Score 0,2443 ja ROC-AUC 0,5000.
+- *Sarjataulukkobaseline (`in_season_win_pct_diff`):* Saavutti vahvan erottelukyvyn (ROC-AUC 0,625), mutta sen todennäköisyydet olivat heikommin kalibroituja (Log Loss 0,6769, Brier Score 0,2419).
+- *Sprint 1:n joukkueidentiteetti-baseline (LR, $C = 0","1$):* Tarjosi vahvan vertailukohdan (testitarkkuus 61,75 %, Log Loss 0,6725), mutta ilman dynaamisia lepo- ja rasituspiirteitä.
+- *L1-Lasso vs. L2/Calibrated Ridge:* $L_1$-regularisoitu logistinen regressio karsi piirteitä liian aggressiivisesti (testin Log Loss 0,6886), kun taas Platt-kalibroitu Ridge saavutti saman kauden lopussa parhaan todennäköisyyskalibroinnin (testin Log Loss 0,6689, Brier Score 0,2381).
+
+#block(fill: luma(245), inset: 10pt, radius: 4pt, stroke: 0.5pt + luma(160))[
+  *TODO (Joni -- Puumallien ja Sprint 1 -baselinen vertailutaulukko):* \
+  Lisää tähän täsmällinen Typst-tulostaulukko `notebooks/joni/Tree_based_models.py` -ajosta validointijaksolle (1.12.2024--28.2.2025), josta näkyvät kaikkien kuuden vertaillun mallin tulokset (ROC-AUC, Log Loss, Brier Score, Accuracy):
+  - Naive Baseline
+  - Decision Tree (`max_depth=4`)
+  - Random Forest (100 puuta)
+  - HistGradientBoosting
+  - XGBoost
+  - CatBoost \
+  Lisää lisäksi lyhyt 3--5 lauseen todistus (tarkat numerot!) kahdesta lisähypoteesistasi: (1) `stats` vs. `stats + team names` HistGradientBoosting-mallissa ja (2) `SimpleImputer` vs. `KNNImputer` päätöspuulla.
+]
+
+== Virheanalyysi ja konseptiajautuma
+
+Taulukon @tbl-prod-results silmiinpistävin empiirinen havainto oli suorituskyvyn heikkeneminen validointijaksosta (tarkkuus 59,46 % / 57,50 %, Log Loss ~0,666) laajennetulle holdout-testijaksolle (tarkkuus 54,67 % / 54,87 %, Log Loss ~0,689). Mallien virhekäyttäytymistä analysoitiin järjestelmällisesti neljästä näkökulmasta:
+
++ *Konseptiajautuma (Concept Drift) yli kauden vaihtumisen:* Tuotantomallit koulutettiin datalla 30.11.2024 saakka, mutta holdout-testijoukko (N = 1~939) kattoi kaikki pelatut runkosarjaottelut 1.3.2025 alkaen kausien 2025--2026 ja 2026--2027 läpi. Vertailu yksittäisen kauden 2024--2025 lopun testijoukkoon (N = 366, jossa Calibrated Ridgen Log Loss säilyi tasolla 0,6689) todensi ajautuman vaikutuksen suoraan: kun malli joutui ennustamaan kahden uuden kauden otteluita ilman uudelleenkoulutusta, muuttuneet kokoonpanot ja valmennukset vanhensivat erityisesti one-hot-koodattujen joukkueidentiteettien painot ja nostivat Log Lossin tasolle 0,6893.
++ *Loppukauden pelillinen dynamiikka (maalis--huhtikuu):* Testijakson alkuosa sijoittui runkosarjan loppuun, jolloin pudotuspelipaikkansa jo varmistaneet kärkijoukkueet lepuuttivat avainpelaajiaan ja pudotuspelien ulkopuolelle jääneet joukkueet peluuttivat nuoria kokoonpanoja. Tämä rikkoi runkosarjan keskivaiheilla opitun suhteen joukkueen kausivahvuuden ja yksittäisen ottelun voittotodennäköisyyden välillä.
++ *Puuttuvat ottelupäivän muuttujat:* Koska syötedata ei sisältänyt tietoa loukkaantumisista eikä aloittavasta maalivahdista (ykkösmaalivahti vs. kakkosmaalivahti), mallit tekivät systemaattisia virheitä otteluissa, joissa suosikkijoukkue pelasi varamaalivahdilla tai kärkipelaajien ollessa sivussa.
++ *Mallien erimielisyystapaukset (`SPLIT`) ja tasaiset ottelut:* Rinnakkaisen vertailumoottorin avulla havaittiin, että virheet keskittyivät vahvasti `TOSS-UP`-luokan otteluihin (kotivoittotodennäköisyys 45--55 %), joissa jääkiekon sisäinen satunnaisuus (kuten jatkoajat ja voittomaalikilpailut) dominoi.
+
+== Kalibroinnin ja käyttöliittymän toiminnallinen arviointi
+
+Todennäköisyyksien kalibrointia arvioitiin Brier Scoren ja kalibrointikäyrien (Reliability Diagram) avulla. Platt-skaalaus tasoitti Ridge-luokittelijan ääriennusteet vastaamaan todellista toteutunutta kotivoitto-osuutta, mikä esti ylivarmoja virhe-ennusteita ja vahvisti aiemman kirjallisuuden havainnot marginaaliluokittelijoiden kalibroinnista @niculescu2005 @sklearn_calibration.
+
+Valmiin sovelluksen toiminnallisuutta testattiin terminaalikäyttöliittymän (`src/ascii_frontend.py`) kautta sekä interaktiivisesti että komentorivikomennoilla (`--list-gamedays`, `--predict`, `--compare`, `--refresh`). Järjestelmä latasi molemmat serialisoidut mallit alle sekunnissa, muodosti identtiset piirrematriisit kultatason taulusta ilman piirrevinoumaa ja tuotti luettavat ottelupäivän ennustetaulukot sekä liukuvan takaisintestausraportin.
+
+#block(fill: luma(245), inset: 10pt, radius: 4pt, stroke: 0.5pt + luma(160))[
+  *TODO (Panu -- Käyttöliittymän backtest-ajo ja/tai kalibrointikuvaaja):* \
+  Aja `uv run python src/ascii_frontend.py --compare 14` (tai `--compare 30`) tuoreimmalla paikallisella DuckDB-kannalla ja raportoi tähän 1 kappaleessa + pienessä taulukossa tuoreen takaisintestauksen tulokset (päivämääräväli, ottelumäärä, Ridge vs. XGBoost tarkkuus/Log Loss/Brier sekä mallien yksimielisyysprosentti ja `SPLIT`-otteluiden jakautuma). Halutessasi voit myös tallentaa `linear_and_probabilistic_models.py`-muistiosta Reliability Diagram -kuvaajan PNG:ksi ja liittää sen tähän!
+]
