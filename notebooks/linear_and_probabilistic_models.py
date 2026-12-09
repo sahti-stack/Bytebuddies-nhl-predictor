@@ -68,7 +68,7 @@ def _(mo):
 
     ---
 
-    ### 📚 Teoreettiset lähtökohdat ja avoimet tieteelliset lähteet (100 % Open Access):
+    ### 📚 Teoreettiset lähtökohdat ja avoimet tieteelliset lähteet:
 
     1. **Porela, M. (2024). *Predicting NHL Match Outcomes Using a Data-Driven Model*. Aalto-yliopisto:**
        - [Pysyvä URN-linkki (Kansalliskirjasto)](https://urn.fi/URN:NBN:fi:aalto-202501261806) | [Suora PDF (Aalto-yliopisto)](https://aaltodoc.aalto.fi/server/api/core/bitstreams/c3eb25e6-a001-467d-94d6-0b6fdab2f432/content)
@@ -94,7 +94,7 @@ def _(mo):
     ---
 
     ### ⏱️ Sovittu datan aikajako (Temporal Validation Strategy):
-    Jotta estetään tulevaisuuden vuotaminen menneisyyteen (*look-ahead data leakage*), aineisto jaetaan puhtaasti kronologisesti:
+    Jotta estetään tulevaisuuden vuotaminen menneisyyteen (*look-ahead data leakage*), aineisto rajataan kauden 2024–2025 runkosarjaan (`season = 20242025`) ja jaetaan puhtaasti kronologisesti:
     - **Opetusdata (Train):** Kauden alku – **30.11.2024** ($N = 386$ ottelua)
     - **Validointidata (Val):** **1.12.2024 – 28.2.2025** ($N = 560$ ottelua)
     - **Testidata (Test Holdout):** **1.3.2025 – runkosarjan loppuun** ($N = 366$ ottelua)
@@ -104,12 +104,14 @@ def _(mo):
 
 @app.cell
 def _(duckdb, pl):
-    # Ladataan Gold-kerroksen otteludata DuckDB-tietokannasta
+    # Ladataan Gold-kerroksen kauden 2024-2025 runkosarjadata DuckDB-tietokannasta
     con = duckdb.connect("data/warehouse/dev.duckdb", read_only=True)
     df_raw = con.sql("""
         SELECT *
         FROM gold.gold_games
-        WHERE is_played = true AND game_type = 2
+        WHERE is_played = true
+          AND game_type = 2
+          AND season = 20242025
         ORDER BY game_date, game_id
     """).pl()
 
@@ -274,7 +276,7 @@ def _(
     # 4. Regularisoitu Logistinen Regressio (L1 / Lasso)
     # Ref: Tibshirani (1996); Hastie et al. (2009)
     # -------------------------------------------------------------
-    lr_l1 = LogisticRegression(C=0.05, solver="liblinear", penalty="l1", max_iter=1000, random_state=42)
+    lr_l1 = LogisticRegression(C=0.05, solver="liblinear", l1_ratio=1.0, max_iter=1000, random_state=42)
     lr_l1.fit(X_tr_comb, y_train)
     val_p_l1 = lr_l1.predict_proba(X_va_comb)[:, 1]
     test_p_l1 = lr_l1.predict_proba(X_te_comb)[:, 1]
@@ -283,7 +285,7 @@ def _(
     # 5. Regularisoitu Logistinen Regressio (ElasticNet)
     # Ref: Zou & Hastie (2005)
     # -------------------------------------------------------------
-    lr_enet = LogisticRegression(C=0.05, solver="saga", penalty="elasticnet", l1_ratio=0.5, max_iter=2000, random_state=42)
+    lr_enet = LogisticRegression(C=0.05, solver="saga", l1_ratio=0.5, max_iter=2000, random_state=42)
     lr_enet.fit(X_tr_comb, y_train)
     val_p_enet = lr_enet.predict_proba(X_va_comb)[:, 1]
     test_p_enet = lr_enet.predict_proba(X_te_comb)[:, 1]
@@ -454,9 +456,9 @@ def _(
 
 @app.cell(hide_code=True)
 def _(alt, calibration_curve, np, pl, test_p_joni, test_p_ridge, y_test):
-    # Kalibrointikäyrä (Reliability Diagram)
-    prob_true_ridge, prob_pred_ridge = calibration_curve(y_test, test_p_ridge, n_bins=8, strategy="uniform")
-    prob_true_joni, prob_pred_joni = calibration_curve(y_test, test_p_joni, n_bins=8, strategy="uniform")
+    # Kalibrointikäyrä (Reliability Diagram, 8 kvantiililuokkaa)
+    prob_true_ridge, prob_pred_ridge = calibration_curve(y_test, test_p_ridge, n_bins=8, strategy="quantile")
+    prob_true_joni, prob_pred_joni = calibration_curve(y_test, test_p_joni, n_bins=8, strategy="quantile")
 
     df_cal_ridge = pl.DataFrame({
         "pred": prob_pred_ridge,
@@ -469,7 +471,7 @@ def _(alt, calibration_curve, np, pl, test_p_joni, test_p_ridge, y_test):
         "model": "Joni Baseline LR (uncalibrated)",
     })
     df_cal = pl.concat([df_cal_ridge, df_cal_joni])
-    df_ideal = pl.DataFrame({"x": [0.3, 0.8], "y": [0.3, 0.8]})
+    df_ideal = pl.DataFrame({"x": [0.40, 0.75], "y": [0.40, 0.75]})
 
     cal_line = (
         alt.Chart(df_cal)
@@ -629,27 +631,27 @@ def _(mo):
     - **Miksi L1 nollasi muut piirteet:**
       - *Multikollineaarisuuden karsinta:* Kertyvät tilastot (`in_season_win_pct_diff`, `in_season_goal_diff_per_game_diff`, `in_season_goals_for_diff_per_game`) korreloivat keskenään erittäin vahvasti ($r > 0.85$). L1 valitsee korreloivasta ryhmästä vain yhden edustajan ja nollaa loput.
       - *Kuntopuntarin kohinan poisto:* Kaikki 5 ja 10 ottelun lyhyen aikavälin kuntopuntarit (`win_pct_diff_5`, `goals_for_diff_5`, `goals_against_diff_5`, `win_pct_diff_10`) nollautuivat täysin. Tämä todistaa, että 5–10 ottelun otos jääkiekossa on liian lyhyt ja satunnainen ("puck luck", maalivahtien hetkellinen kuumuus) tuottaakseen yleistettävää signaalia.
-    - **Miksi L1-malli kuitenkin hävisi testijoukolla L2-malleille (Log Loss 0.6886 vs. 0.6689)?**
+    - **Miksi L1-malli kuitenkin hävisi testijoukolla L2-malleille (Log Loss 0.6932 vs. 0.6728 / 0.6697)?**
       - Jääkiekko ei ole laji, jossa yksi tai kaksi dominoivaa piirrettä ratkaisevat kaiken. Ennuste-etu syntyy useiden heikkojen signaalien (lepoetu, erikoistilanteet, kotietuvakio, joukkueiden perustaso) yhteisvaikutuksesta. L1 karsi kertoimia liian aggressiivisesti ("harvuusharha"), kun taas L2 (Ridge) kutisti kertoimia tasaisesti pitäen kaikki signaalit mukana.
 
     #### 2. Voittaako koneoppiminen pelkän kotietubaselinen?
     - **Kyllä, erittäin selkeästi.**
-    - Kotietuun nojaava naive prioriteetti ($p \approx 0.54$) antaa testijoukolla **Log Lossin 0.6818** ja **Brier Scoren 0.2443** (ROC-AUC 0.500).
-    - Parhaat koneoppimismallit (**Calibrated Ridge Classifier**) pudottavat Log Lossin tasolle **0.6689** ja Brier Scoren tasolle **0.2381** (ROC-AUC 0.586).
+    - Kotietuun nojaava naive prioriteetti ($p \approx 0.534$) antaa testijoukolla **Log Lossin 0.6818** ja **Brier Scoren 0.2443** (ROC-AUC 0.5000).
+    - Parhaat lineaariset mallit (**Calibrated Ridge Classifier**) pudottavat Log Lossin tasolle **0.6697** (Teams Only) / **0.6728** (Combined) ja Brier Scoren tasolle **0.2384** / **0.2399** (ROC-AUC 0.5872 / 0.5763).
     - Tämä todistaa tieteellisesti (vrt. Porela 2024), että malli kykenee oppimaan ottelukohtaisia eroja eikä ainoastaan arvaa kotijoukkuetta.
 
     #### 3. Voittaako koneoppiminen sarjataulukkobaselinen?
     - **Kyllä todennäköisyystarkkuudessa ja kalibroinnissa.**
-    - Sarjataulukkobaseline (koko kauden kertyneen voittoprosentin erotus) saavuttaa vahvan diskriminaatiokyvyn (ROC-AUC testissä 0.625), mutta sen tuottamat todennäköisyysarviot ovat heikommin kalibroituja (**Log Loss 0.6769** vs. Calibrated Ridgen **0.6689**; **Brier Score 0.2419** vs. **0.2381**).
+    - Sarjataulukkobaseline (koko kauden kertyneen voittoprosentin erotus) saavuttaa vahvan diskriminaatiokyvyn (ROC-AUC testissä 0.6254), mutta sen tuottamat todennäköisyysarviot ovat heikommin kalibroituja (**Log Loss 0.6769** vs. Calibrated Ridgen **0.6697** / **0.6728**; **Brier Score 0.2419** vs. **0.2384** / **0.2399**).
     - Pelkkä sarjataulukko ei huomioi lepoetua, otteluruuhkaa (3-in-4, B2B) eikä joukkueiden keskinäisiä tyylieroja.
 
     #### 4. Mikä mallityyppi ennustaa parhaiten?
     - **Kalibroitu Ridge-luokittelija (Calibrated Ridge Classifier, $\alpha=50$ + Platt Sigmoid):**
-      - Saavuttaa parhaan todennäköisyyskalibroinnin: alhaisin Log Loss (**0.6762** val / **0.6689** test) ja alhaisin Brier Score (**0.2417** val / **0.2381** test).
+      - Saavuttaa parhaan todennäköisyyskalibroinnin: alhaisin Log Loss (**0.6782** val / **0.6697** test Teams Only -mallilla; **0.6826** val / **0.6728** test yhdistetyllä piirrejoukolla) ja alhaisin Brier Score (**0.2426** val / **0.2384** test; yhdistetyllä **0.2448** val / **0.2399** test).
       - Niculescu-Mizil & Caruanan (2005) tutkimuksen mukaisesti Platt-skaalaus tasoittaa luokittelijan äärimmäisiä luottamustasoja, mikä on kriittistä NHL:n kaltaisessa korkean varianssin urheilulajissa.
     - **Jonin Sprint 1:n Baseline (Logistinen Regressio joukkueidentiteeteillä, $C=0.1$):**
       - Toimii erittäin vahvana lineaarisena vertailukohtana saavuttaen korkean testitarkkuuden (61.75 %) ja hyvän Log Lossin (0.6725).
-      - Ridge-regularisaatio tarjoaa tähän verrattuna vakaamman ratkaisun ja paremmin kalibroidut todennäköisyydet ilman kertoimien räjähtämistä.
+      - Ridge-regularisaatio tarjoaa tähän verrattuna vakaamman ratkaisun ja paremmin kalibroidut todennäköisyydet ilman kertoimien räjähtämistä. Monikautisessa tuotantokoulutuksessa (`scripts/train_and_save_best_model.py`, $N = 3\,010$) yhdistetty Calibrated Ridge saavuttaa selvästi yhden kauden koetta vahvemman validointituloksen (Log Loss 0.6673, Brier 0.2377, ROC-AUC 0.6111, tarkkuus 59.46 %).
 
     #### 5. Joukkuemuuton (ARI $\to$ UTA) ja datavuodon hallinta:
     - Normalisoimalla Arizona Coyotes Utah Hockey Clubiksi estettiin keinotekoisten puuttuvien arvojen syntyminen ja taattiin franchise-historian jatkumo mallin estimoinnissa.

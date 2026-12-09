@@ -54,7 +54,7 @@ Yksittäisen kauden 2024--2025 lineaaristen mallien vertailukokeiluissa (`notebo
 - *Naiivi kotietupriori ($p approx 0","54$):* Kauden lopun testijoukon Log Loss oli 0,6818, Brier Score 0,2443 ja ROC-AUC 0,5000.
 - *Sarjataulukkobaseline (`in_season_win_pct_diff`):* Saavutti vahvan erottelukyvyn (ROC-AUC 0,625), mutta sen todennäköisyydet olivat heikommin kalibroituja (Log Loss 0,6769, Brier Score 0,2419).
 - *Sprint 1:n joukkueidentiteetti-baseline (LR, $C = 0","1$):* Tarjosi vahvan vertailukohdan (testitarkkuus 61,75 %, Log Loss 0,6725), mutta ilman dynaamisia lepo- ja rasituspiirteitä.
-- *L1-Lasso vs. L2/Calibrated Ridge:* $L_1$-regularisoitu logistinen regressio karsi piirteitä liian aggressiivisesti (testin Log Loss 0,6886), kun taas Platt-kalibroitu Ridge saavutti saman kauden lopussa parhaan todennäköisyyskalibroinnin (testin Log Loss 0,6689, Brier Score 0,2381).
+- *L1-Lasso vs. L2/Calibrated Ridge:* $L_1$-regularisoitu logistinen regressio karsi piirteitä liian aggressiivisesti (testin Log Loss 0,6932), kun taas Platt-kalibroitu Ridge saavutti saman kauden lopussa parhaan todennäköisyyskalibroinnin (testin Log Loss 0,6697 ja Brier Score 0,2384 joukkueidentiteeteillä; yhdistetyllä piirrejoukolla Log Loss 0,6728 ja Brier Score 0,2399).
 
 #figure(
   table(
@@ -80,18 +80,41 @@ Joukkuetunnisteiden lisäys HistGradientBoosting-malliin muutti ROC-AUC-arvoa 0.
 
 Taulukon @tbl-prod-results silmiinpistävin empiirinen havainto oli suorituskyvyn heikkeneminen validointijaksosta (tarkkuus 59,46 % / 57,50 %, Log Loss ~0,666) laajennetulle holdout-testijaksolle (tarkkuus 54,67 % / 54,87 %, Log Loss ~0,689). Mallien virhekäyttäytymistä analysoitiin järjestelmällisesti neljästä näkökulmasta:
 
-+ *Konseptiajautuma (Concept Drift) yli kauden vaihtumisen:* Tuotantomallit koulutettiin datalla 30.11.2024 saakka, mutta holdout-testijoukko (N = 1~939) kattoi kaikki pelatut runkosarjaottelut 1.3.2025 alkaen kausien 2025--2026 ja 2026--2027 läpi. Vertailu yksittäisen kauden 2024--2025 lopun testijoukkoon (N = 366, jossa Calibrated Ridgen Log Loss säilyi tasolla 0,6689) todensi ajautuman vaikutuksen suoraan: kun malli joutui ennustamaan kahden uuden kauden otteluita ilman uudelleenkoulutusta, muuttuneet kokoonpanot ja valmennukset vanhensivat erityisesti one-hot-koodattujen joukkueidentiteettien painot ja nostivat Log Lossin tasolle 0,6893.
++ *Konseptiajautuma (Concept Drift) yli kauden vaihtumisen:* Tuotantomallit koulutettiin datalla 30.11.2024 saakka, mutta holdout-testijoukko (N = 1~939) kattoi kaikki pelatut runkosarjaottelut 1.3.2025 alkaen kausien 2025--2026 ja 2026--2027 läpi. Vertailu yksittäisen kauden 2024--2025 lopun testijoukkoon (N = 366, jossa Calibrated Ridgen Log Loss säilyi tasolla 0,6697--0,6728) todensi ajautuman vaikutuksen suoraan: kun malli joutui ennustamaan kahden uuden kauden otteluita ilman uudelleenkoulutusta, muuttuneet kokoonpanot ja valmennukset vanhensivat erityisesti one-hot-koodattujen joukkueidentiteettien painot ja nostivat Log Lossin tasolle 0,6893.
 + *Loppukauden pelillinen dynamiikka (maalis--huhtikuu):* Testijakson alkuosa sijoittui runkosarjan loppuun, jolloin pudotuspelipaikkansa jo varmistaneet kärkijoukkueet lepuuttivat avainpelaajiaan ja pudotuspelien ulkopuolelle jääneet joukkueet peluuttivat nuoria kokoonpanoja. Tämä rikkoi runkosarjan keskivaiheilla opitun suhteen joukkueen kausivahvuuden ja yksittäisen ottelun voittotodennäköisyyden välillä.
 + *Puuttuvat ottelupäivän muuttujat:* Koska syötedata ei sisältänyt tietoa loukkaantumisista eikä aloittavasta maalivahdista (ykkösmaalivahti vs. kakkosmaalivahti), mallit tekivät systemaattisia virheitä otteluissa, joissa suosikkijoukkue pelasi varamaalivahdilla tai kärkipelaajien ollessa sivussa.
 + *Tasaiset ottelut (`TOSS-UP`) ja mallien erimielisyydet (`SPLIT`):* Kalibroitujen todennäköisyyksien luonteen mukaisesti ennustevirheet painottuivat erityisesti tasaisiin `TOSS-UP`-luokan otteluihin (kotivoittotodennäköisyys 45--55 %), joissa jääkiekon sisäinen satunnaisuus -- kuten jatkoajat ja voittomaalikilpailut -- dominoi, ja joissa myös Calibrated Ridge ja XGBoost päätyivät herkimmin keskenään eri voittajaennusteeseen (`SPLIT`). Tämän ilmiön tuore empiirinen jakautuma raportoidaan alaluvun 4.5 takaisintestauksessa.
 
 == Kalibroinnin ja käyttöliittymän toiminnallinen arviointi
 
-Todennäköisyyksien kalibrointia arvioitiin Brier Scoren ja kalibrointikäyrien (Reliability Diagram) avulla. Platt-skaalaus tasoitti Ridge-luokittelijan ääriennusteet vastaamaan todellista toteutunutta kotivoitto-osuutta, mikä esti ylivarmoja virhe-ennusteita ja vahvisti aiemman kirjallisuuden havainnot marginaaliluokittelijoiden kalibroinnista @niculescu2005 @sklearn_calibration.
+Todennäköisyyksien kalibrointia arvioitiin Brier Scoren ja kalibrointikäyrien (Reliability Diagram) avulla (@fig-reliability). Platt-skaalaus tasoitti Ridge-luokittelijan ääriennusteet vastaamaan tasaisemmin toteutunutta kotivoitto-osuutta läpi koko ennustejakauman, kun taas kalibroimaton Sprint 1 Baseline LR heilahteli selvästi voimakkaammin eri kvantiililuokkien välillä. Koko käyrän lievä siirtymä ideaalidiagonaalin yläpuolelle selittyy kauden 2024--2025 loppujakson ($N = 366$) tavanomaista korkeammalla kotivoitto-osuudella (60,11 % vs. pitkän aikavälin ~54,5 %). Havainto vahvistaa aiemman kirjallisuuden tulokset marginaaliluokittelijoiden kalibroinnin tarpeellisuudesta @niculescu2005 @sklearn_calibration.
 
-Valmiin sovelluksen toiminnallisuutta testattiin terminaalikäyttöliittymän (`src/ascii_frontend.py`) kautta sekä interaktiivisesti että komentorivikomennoilla (`--list-gamedays`, `--predict`, `--compare`, `--refresh`). Järjestelmä latasi molemmat serialisoidut mallit alle sekunnissa, muodosti identtiset piirrematriisit kultatason taulusta ilman piirrevinoumaa ja tuotti luettavat ottelupäivän ennustetaulukot sekä liukuvan takaisintestausraportin.
+#figure(
+  image("../images/reliability_diagram.png", width: 82%),
+  caption: [Todennäköisyyksien kalibrointikäyrä (8 kvantiililuokkaa, kauden 2024--2025 testijoukko $N = 366$).],
+) <fig-reliability>
 
-#block(fill: luma(245), inset: 10pt, radius: 4pt, stroke: 0.5pt + luma(160))[
-  *TODO (Panu -- Käyttöliittymän backtest-ajo ja/tai kalibrointikuvaaja):* \
-  Aja `uv run python src/ascii_frontend.py --compare 14` (tai `--compare 30`) tuoreimmalla paikallisella DuckDB-kannalla ja raportoi tähän 1 kappaleessa + pienessä taulukossa tuoreen takaisintestauksen tulokset (päivämääräväli, ottelumäärä, Ridge vs. XGBoost tarkkuus/Log Loss/Brier sekä mallien yksimielisyysprosentti ja `SPLIT`-otteluiden jakautuma). Halutessasi voit myös tallentaa `linear_and_probabilistic_models.py`-muistiosta Reliability Diagram -kuvaajan PNG:ksi ja liittää sen tähän!
-]
+Valmiin sovelluksen toiminnallisuutta testattiin terminaalikäyttöliittymän (`src/ascii_frontend.py`) kautta sekä interaktiivisesti että komentorivikomennoilla (`--list-gamedays`, `--predict`, `--compare`, `--refresh`). Järjestelmä latasi molemmat serialisoidut mallit alle sekunnissa, muodosti identtiset piirrematriisit kultatason taulusta ilman piirrevinoumaa ja tuotti luettavat ottelupäivän ennustetaulukot sekä liukuvan takaisintestausraportin (@fig-backtest-tui).
+
+Tuoreimmalla paikallisella DuckDB-kannalla ajettu liukuva takaisintestaus (#box[`--compare 14`] ja #box[`--compare 30`], ks. @tbl-backtest) osoitti tuotantomallien käyttäytymisen käynnissä olevan kauden 2026--2027 otteluissa. Neljäntoista viimeisimmän pelatun ottelupäivän ikkunassa (24.11.--8.12.2026, $N = 111$ ottelua) XGBoost saavutti hieman korkeamman binäärisen osumatarkkuuden (59,5 % vs. 56,8 %), mutta Calibrated Ridge saavutti paremman todennäköisyyskalibroinnin sekä Log Lossissa (0,6763 vs. 0,6842) että Brier Scoressa (0,2416 vs. 0,2454). Mallit olivat samaa mieltä voittajasta 84,7 prosentissa otteluista (94/111), ja 17 erimielisessä `SPLIT`-ottelussa XGBoost osui oikeaan 10 kertaa ja Ridge 7 kertaa. Vastaava suunta toistui laajemmassa 30 ottelupäivän ikkunassa (7.11.--8.12.2026, $N = 231$), jossa XGBoostin tarkkuus oli 58,0 % (134/231) ja Ridgen 57,1 % (132/231), mutta Calibrated Ridge säilytti alhaisemman Log Lossin (0,6860 vs. 0,6913) ja Brier Scoren (0,2463 vs. 0,2488) yksimielisyyden ollessa 82,7 % (191/231; `SPLIT`-ottelut 40 kpl: Ridge 19/40, XGBoost 21/40).
+
+#figure(
+  table(
+    columns: (auto, auto, auto, auto, auto, auto, auto),
+    inset: 5.5pt,
+    align: (left, left, right, right, right, right, right),
+    table.header(
+      [*Ikkuna*], [*Malli*], [*Ottelut*], [*Oikein*], [*Tarkkuus*], [*Log Loss*], [*Brier*],
+    ),
+    [14 pv (24.11.--8.12.2026)], [Calibrated Ridge], [111], [63], [56,8 %], [*0,6763*], [*0,2416*],
+    [14 pv (24.11.--8.12.2026)], [XGBoost], [111], [66], [*59,5 %*], [0,6842], [0,2454],
+    [30 pv (7.11.--8.12.2026)], [Calibrated Ridge], [231], [132], [57,1 %], [*0,6860*], [*0,2463*],
+    [30 pv (7.11.--8.12.2026)], [XGBoost], [231], [134], [*58,0 %*], [0,6913], [0,2488],
+  ),
+  caption: [Terminaalikäyttöliittymän liukuvan takaisintestauksen (`--compare 14` ja `--compare 30`) tulokset kauden 2026--2027 tuoreimmilla ottelupäivillä.],
+) <tbl-backtest>
+
+#figure(
+  image("../images/takaisintestaus.png", width: 85%),
+  caption: [Terminaalikäyttöliittymän (`src/ascii_frontend.py --compare 14`) tuottama takaisintestausnäkymä aikaväliltä 24.11.--8.12.2026 ($N = 111$).],
+) <fig-backtest-tui>

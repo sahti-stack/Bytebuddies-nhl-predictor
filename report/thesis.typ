@@ -79,6 +79,7 @@
   Sallii pitkien taulukoiden jakautua siististi sivunvaihdon yli ilman rivien päällekkäisyyttä.
 */
 #show figure.where(kind: table): set block(breakable: true)
+#show figure.caption: set par(justify: false)
 
 /*
   Raportin rakenne noudattaa Johannessonin ja Perjonsin (2014) kehittämistutkimuksen

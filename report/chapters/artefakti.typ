@@ -16,14 +16,13 @@ Järjestelmän tietovirta etenee neljässä vaiheessa:
 + *Mallien koulutus ja serialisointi (`scripts/train_and_save_best_model.py`):* Tuotantokoulutusskripti lukee kultatason aineiston Polars-kirjastolla, jakaa aineiston kronologisesti, sovittaa esikäsittelyputken sekä valitut luokittelijat ja tallentaa mallit sekä arviointimetatiedot `artifacts/`-hakemistoon.
 + *Ennustusmoottori ja käyttöliittymä (`src/predictor.py`, `src/ascii_frontend.py`):* Ennustusmoduuli lataa serialisoidut mallit ja lukee ottelupäivien piirteet DuckDB:stä identtisellä esikäsittelylogiikalla. Terminaalikäyttöliittymä tarjoaa käyttäjälle valikot datan päivittämiseen, ottelupäivän ennustamiseen, mallien rinnakkaiseen vertailuun ja historialliseen takaisintestaukseen.
 
-#block(fill: luma(245), inset: 10pt, radius: 4pt, stroke: 0.5pt + luma(160))[
-  *TODO (Panu -- Tiedonkeruu ja NHL API -analyysi):* \
-  Lisää tähän tai alalukuun 3.2.1 tiivis 1--2 kappaleen tekninen kuvaus NHL:n julkisten rajapintojen (`api-web.nhle.com/v1/` ja `api.nhle.com/stats/rest/en/`) rakenteesta ja endpointtien käytöstä `notebooks/panu/nhl_api_exploration.py` -analyysin pohjalta:
-  - Mitä yksittäisiä endpointteja käytetään (`club-schedule-season`, `team/summary`, `team/percentages`), ja miten kauden tunnus (`SEASON_ID`, esim. `20242025`) sekä ottelutunnus (`GAME_ID`) rakentuvat?
-  - Miten virhetilanteet, rate limiting (`delay=0.15`) ja duplikaattien esto on huomioitu tiedonkeruussa?
-]
-
 == Dataputki ja tiedon esikäsittely
+
+=== Tiedonkeruu ja NHL:n julkisten rajapintojen rakenne
+
+Projektin tiedonkeruu pohjautuu kahteen NHL:n julkiseen, avoimesti ilman API-avainta tai OAuth-tunnistautumista saavutettavaan REST-rajapintaan, jotka korvasivat syksyllä 2023 suljetun vanhan `statsapi.web.nhl.com`-rajapinnan (`notebooks/panu/nhl_api_exploration.py`). Otteluohjelmat, lopputulokset, sarjataulukot ja ottelutapahtumat noudetaan osoitteesta `https://api-web.nhle.com/v1/`, kun taas kausikohtaiset aggregoidut joukkue- ja edistyneet hallintatilastot haetaan osoitteesta `https://api.nhle.com/stats/rest/en/` käyttämällä `cayenneExp`-kyselysuodatinta. Rajapinnassa kauden tunnus (`SEASON_ID`) on kahdeksannumeroinen muotoa `<alkuvuosi><loppuvuosi>` (esimerkiksi `20242025`), ja yksittäinen ottelutunnus (`GAME_ID`, esimerkiksi `2023020001`) rakentuu kauden alkuvuodesta (4 numeroa), pelityypistä (`01` = harjoituskausi, `02` = runkosarja, `03` = pudotuspelit) sekä nelinumeroisesta juoksevasta ottelunumerosta.
+
+Tuotantotiedonkeruu (`src/bronze_ingestion.py`) käyttää kolmea yksittäistä endpointia: (1) `team/summary` hakee runkosarjan joukkuetilastot ja määrittää dynaamisesti kauden joukkuelistan (varalla 33 joukkueen `ALL_TEAMS_FALLBACK`), (2) `team/percentages` hakee 5 vs. 5 -laukaisuhallinta- ja tuurimittarit (`satPct` eli Corsi, `usatPct` eli Fenwick sekä `shootingPlusSavePct5v5` eli PDO), ja (3) `club-schedule-season/{TEAM_ABBR}/{SEASON_ID}` noutaa kunkin joukkueen koko kauden otteluohjelman ja lopputulokset. Koska rajapinnat toimivat Cloudflare-välikerroksen takana eivätkä julkaise kiinteitä kutsurajoja, `requests.Session`-istuntoon liitettiin `Retry`-uudelleenyrityskäytäntö (`total=4`, eksponentiaalinen `backoff_factor=0.8` tilakoodeille `429, 500, 502, 503, 504`), eksplisiittinen `User-Agent`-otsake, 15 sekunnin aikakatkaisu sekä kohtelias `delay = 0.15` sekunnin viive kutsujen välissä. Koska joukkuekohtainen otteluohjelma palauttaa jokaisen pelin molemmille osapuolille, duplikaatit suodatetaan ensin Pythonissa `games_by_id`-sanakirjaan `game_id`-avaimella, minkä lisäksi DuckDB:n Bronze-taulujen pääavaimet (`PRIMARY KEY (game_id)` ja `(season, team_id)`), `INSERT OR REPLACE` -lataus sekä Silver-tason `ROW_NUMBER()`-deduplikointi takaavat idempotentit uudelleenajot.
 
 === Medallion-arkkitehtuurin toteutus dbt:llä ja DuckDB:llä
 
