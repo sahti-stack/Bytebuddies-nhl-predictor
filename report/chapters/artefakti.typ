@@ -145,7 +145,9 @@ Ennustusmoottori toteuttaa seuraavat keskeiset toiminnot:
 
 Käyttöliittymän *Setup*-näkymä orkestroi lisäksi koko päivitysketjun (Bronze-tiedonkeruu NHL API:sta + `dbt run` + kultatason eheystarkistus) yhdellä valinnalla, jolloin loppukäyttäjän ei tarvitse ajaa erillisiä komentoriviskriptejä.
 
-#block(fill: luma(245), inset: 10pt, radius: 4pt, stroke: 0.5pt + luma(160))[
-  *TODO (Panu / Joni -- Käytännön esimerkki ja kuvakaappaus):* \
-  Lisää tähän konkreettinen esimerkki (joko ASCII-koodilohkona tai kuvakaappauksena `report/images/`-kansioon) `uv run python src/ascii_frontend.py --predict <YYYY-MM-DD>` -näkymästä sekä `--compare 14` -takaisintestauksesta, ja kuvaile 1 kappaleella, miten käyttäjä tulkitsee taulukon sarakkeet (`Ridge%`, `XGBoost%`, `SPLIT`, `CONF`).
-]
+#figure(
+  image("../images/frontend.png", width: 100%),
+  caption: [
+    Ridge % sekä XGBoost % kertoo mallin varmuuden kotivoitosta. PICK kertoo ovatko mallit samaa mieltä.
+  ],
+)
