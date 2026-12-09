@@ -100,13 +100,30 @@ Kokeilut paljastivat merkittävän eron regularisointimenetelmien välillä:
 
 Epälineaaristen vuorovaikutusten ja kynnysarvojen (esimerkiksi kovan otteluruuhkan ja suuren tasoeron yhteisvaikutuksen) mallintamiseksi tutkittiin viittä puupohjaista luokittelijaa: yksittäinen päätöspuu (`DecisionTreeClassifier`), satunnaismetsä (`RandomForestClassifier`), `HistGradientBoostingClassifier`, `XGBoost` @chen2016 ja `CatBoost`. Ylisovittamisen estämiseksi gradienttivahvistettujen puiden syvyys rajattiin matalaksi (`max_depth=3`, `n_estimators=100`, `learning_rate=0.05`).
 
-#block(fill: luma(245), inset: 10pt, radius: 4pt, stroke: 0.5pt + luma(160))[
-  *TODO (Joni -- Puumallit, imputointi, joukkuenimet ja Elo-tutkimus):* \
-  Täydennä tähän alalukuun 2--4 tiivistä kappaletta ja perustelut omien muistioidesi (`Tree_based_models.py`, `baseline_ml-model.py`, `ELO Rating research.py`) pohjalta:
-  + *Puumallien piirteiden tärkeys (XGBoost Gain & korrelaatiomatriisi):* Mitkä olivat XGBoostin top-piirteet Gain-mittarilla (esim. prior-piirteet vs. in-season-piirteet) ja mitä korrelaatiomatriisi osoitti multikollineaarisuudesta? (Liitä tarvittaessa kuvaaja PNG-tiedostona kansioon `report/images/`.)
-  + *Hypoteesitestit:* (a) Miten joukkuenimien lisääminen kategorisena piirteenä vaikutti HistGradientBoosting-malliin (`stats` vs. `stats + team names` -- miksi joukkuenimet heikensivät tai auttoivat puumallia)? (b) Miten `SimpleImputer` (mediaani) vertautui `KNNImputer`-menetelmään alkukauden puuttuvien arvojen täytössä?
-  + *Elo-luokitusjärjestelmän tutkimus:* Tiivistä lyhyesti FiveThirtyEight-tyylisen Elo-mallin kaava (kotietuvakio $H$, $K$-kerroin, kausien välinen palautuminen kohti arvoa 1500) ja perustele, miksi Elo ja XGBoostin `base_margin`-lähestymistapa jätettiin tämän projektin jatkokehitykseen.
-]
+- Puumalleista parhaiten suoriutui *XGBoost-malli*. Piirteiden tärkeysanalyysi osoittaa, että malli oppi parhaiten pitkän aikavälin muuttujista. Tärkeämpää oli nähdä kokonaissuorityskykyä (prior point percentage ja prior goal differential) kuin, lyhyen otannan rullaavia muuttujia (5 ja 10 ottelun rolling muuttujat). Tämä vahvistaa eksploratiivisen data-analyysimme tuloksia, että korkea satunnaisvaihtelu ja vähämaalisuus tuottavat tilastollista kohinaa lyhyen aikajänteen aikana @vollman2016 @porela2024.
+
+- Top 10 piirteiden korrelaatiomatriisi osoitti multikollineaarisuutta. Rullaavien ja kumulatiivisten tilastojen väliset korrelaatiot olivat ilmeisiä (r = 0,7 - 0,9). Korkeat korrelaatiot aiheuttavat sen, että rinnakkaisten muuttujien kesken Gain arvo jakaantuu. Tämä ei kumminkaan tuo ongelmia puu- ja metsämallien ennustetarkkuuteen, koska ne laskevat jaot yksi piirre kerrallaan @geeksforgeeks2025.
+
+#figure(
+  image("../images/XGBoost correlation.png", width: 80%),
+  caption: [
+    XGBoost korrelaatiomatriisi
+  ],
+)
+
+Projektissa tutkittiin kahta erillistä hypoteesiä, jotta oppisimme enemmän puumallien käyttäytymisestä NHL-datan kanssa.
+
+Lisäsimme joukkueiden nimet kategorisena muuttujana HistGradienBoostin malliin numeeristen tilastojen lisäksi. Joukkueiden nimen lisääminen heikensi log lossia ja alensi ROC-AUC arvoa. Tämä johtuu korkean kardinaliteetin ongelmasta @scikitlearn2026categorical. 32 joukkueen jako rikkoi aineiston liian pieniin osajoukkoihin.
+
+Alkukauden otteluista puuttuvat rullaavat tilastot, nämä korvattiin  yksittäiselle päätöspuulle yksinkertaisella sarjamediaanilla (SimpleImputer). Tätä tulosta vasten testasimme myös k-lähimmän naapurin menetelmää (KNNImputer). Vaikka KNN-menetelmä pyrkii etsimään tarkemmat puuttuvat arvot, ei tämä muutos tuonut muutosta validointituloksiin. Käyttämämme gradient boosting -algoritmit (kuten LightGBM ja XGBoost) osaavat täyttää puuttuvat arvot luonnostaan ilman erillistä imputointivaihetta @scikitlearn2026missing.
+
+Projektissa tutkittiin myös FiveThirtyEight-mallin mukaista ELO-luokitusta @paine2021nhlelo, jossa kotiottelun voiton todennäköisyys määritetään seuraavasti:
+
+$ E_("home") = 1 / (1 + 10^(-(R_("home") - R_("away") + H) / 400)) $
+
+Pisteitä päivitetään jokaisen ottelun jälkeen kaavalla $R' = R + K (S - E)$ ja kausien välissä pisteet palautetaan osittain liigan keskiarvoon $R_("new") = 2/3 R_("old") + 1/3 dot 1500$. 
+
+Tämän yhdistäminen jätettiin jatkokehitykseen, koska menetelmä vaatisi parametrien raskasta kalibrointia. Keskityimme suoriin ottelutilastoihin ja niiden avulla vertailimme eri puumallien tuloksia.
 
 === Tuotantomallien valinta ja serialisointiputki
 
