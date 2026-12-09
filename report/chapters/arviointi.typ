@@ -56,17 +56,25 @@ Yksittäisen kauden 2024--2025 lineaaristen mallien vertailukokeiluissa (`notebo
 - *Sprint 1:n joukkueidentiteetti-baseline (LR, $C = 0","1$):* Tarjosi vahvan vertailukohdan (testitarkkuus 61,75 %, Log Loss 0,6725), mutta ilman dynaamisia lepo- ja rasituspiirteitä.
 - *L1-Lasso vs. L2/Calibrated Ridge:* $L_1$-regularisoitu logistinen regressio karsi piirteitä liian aggressiivisesti (testin Log Loss 0,6886), kun taas Platt-kalibroitu Ridge saavutti saman kauden lopussa parhaan todennäköisyyskalibroinnin (testin Log Loss 0,6689, Brier Score 0,2381).
 
-#block(fill: luma(245), inset: 10pt, radius: 4pt, stroke: 0.5pt + luma(160))[
-  *TODO (Joni -- Puumallien ja Sprint 1 -baselinen vertailutaulukko):* \
-  Lisää tähän täsmällinen Typst-tulostaulukko `notebooks/joni/Tree_based_models.py` -ajosta validointijaksolle (1.12.2024--28.2.2025), josta näkyvät kaikkien kuuden vertaillun mallin tulokset (ROC-AUC, Log Loss, Brier Score, Accuracy):
-  - Naive Baseline
-  - Decision Tree (`max_depth=4`)
-  - Random Forest (100 puuta)
-  - HistGradientBoosting
-  - XGBoost
-  - CatBoost \
-  Lisää lisäksi lyhyt 3--5 lauseen todistus (tarkat numerot!) kahdesta lisähypoteesistasi: (1) `stats` vs. `stats + team names` HistGradientBoosting-mallissa ja (2) `SimpleImputer` vs. `KNNImputer` päätöspuulla.
-]
+#figure(
+  table(
+    columns: (2.2fr, 1fr, 1fr, 1fr, 1fr),
+    align: (left, right, right, right, right),
+    stroke: 0.5pt + luma(150),
+    fill: (col, row) => if row == 0 { rgb("f0f4f8") } else if calc.even(row) { rgb("fafafa") } else { none },
+    [*Malli*], [*ROC-AUC*], [*Log Loss*], [*Brier Score*], [*Accuracy*],
+    [XGBoost], [0.6214], [0.6664], [0.2370], [0.5964],
+    [HistGradientBoosting], [0.6115], [0.6702], [0.2388], [0.5964],
+    [CatBoost], [0.6061], [0.6716], [0.2396], [0.5964],
+    [Random Forest (100 trees)], [0.5958], [0.6737], [0.2405], [0.5750],
+    [Decision Tree (depth=4)], [0.5471], [0.6924], [0.2494], [0.5429],
+    [Naive Baseline], [0.5000], [0.6878], [0.2473], [0.5571],
+  ),
+  caption: [Puumallien vertailu validointijaksolla (1.12.2024–28.2.2025).],
+) <fig-puumallit-validointi>
+
+*Lisähypoteesien tulokset:*
+Joukkuetunnisteiden lisäys HistGradientBoosting-malliin muutti ROC-AUC-arvoa 0.6115 $arrow$ 0.6124 ja Log Lossia 0.6702 $arrow$ 0.6721 (Accuracy 0.5964 $arrow$ 0.5875), mikä osoittaa tilastollisten piirteiden riittävyyden ilman kategorisia joukkuetunnisteita. Puuttuvien arvojen paikkauksessa päätöspuulla siirtyminen SimpleImputerista (mediaani) KNNImputeriin muutti ROC-AUC:ta 0.5471 $arrow$ 0.5471, Log Lossia 0.6924 $arrow$ 0.6924 ja Brier-pisteytystä 0.2494 $arrow$ 0.2494 (Accuracy pysyi arvossa 0.5429). Tämä vahvistaa, että kauden alun liukuvien keskiarvojen korvaaminen naapuripelien arvoilla ei tuo merkittävää parannusta yksinkertaiselle matalalle päätöspuulle, jolloin kevyempi mediaani-imputointi tai puuttuvia arvoja sisäisesti käsittelevät gradient boosting -mallit ovat perustellumpia.
 
 == Virheanalyysi ja konseptiajautuma
 

@@ -789,7 +789,7 @@ def _(
     }).sort("ROC-AUC", descending=True)
 
     comparison_df
-    return
+    return (comparison_df,)
 
 
 @app.cell
@@ -1007,7 +1007,7 @@ def _(
     # Predict
     y_val_prob_hgb_teams = hgb_teams_model.predict_proba(X_val_with_teams)[:, 1]
     y_val_pred_hgb_teams = hgb_teams_model.predict(X_val_with_teams)
-    return (y_val_prob_hgb_teams,)
+    return y_val_pred_hgb_teams, y_val_prob_hgb_teams
 
 
 @app.cell
@@ -1063,6 +1063,78 @@ def _(
     print(f"Log Loss:    {log_loss(y_val, y_val_prob_tree_knn)}  (SimpleImputer: {log_loss(y_val, y_val_prob_tree)})")
     print(f"Brier Score: {brier_score_loss(y_val, y_val_prob_tree_knn)}  (SimpleImputer: {brier_score_loss(y_val, y_val_prob_tree)})")
     print(f"Accuracy:    {accuracy_score(y_val, y_val_pred_tree_knn)}  (SimpleImputer: {accuracy_score(y_val, y_val_pred_tree)})")
+    return
+
+
+@app.cell
+def _(
+    accuracy_score,
+    brier_score_loss,
+    comparison_df,
+    log_loss,
+    roc_auc_score,
+    y_val,
+    y_val_pred_hgb,
+    y_val_pred_hgb_teams,
+    y_val_pred_tree,
+    y_val_pred_tree_knn,
+    y_val_prob_hgb,
+    y_val_prob_hgb_teams,
+    y_val_prob_tree,
+    y_val_prob_tree_knn,
+):
+    # Generoidaan valmis Typst-taulukko ja hypoteesien tulosteksti leikepöydälle / raporttiin
+
+    _hgb_auc = roc_auc_score(y_val, y_val_prob_hgb)
+    _hgb_ll = log_loss(y_val, y_val_prob_hgb)
+    _hgb_brier = brier_score_loss(y_val, y_val_prob_hgb)
+    _hgb_acc = accuracy_score(y_val, y_val_pred_hgb)
+
+    _hgb_tm_auc = roc_auc_score(y_val, y_val_prob_hgb_teams)
+    _hgb_tm_ll = log_loss(y_val, y_val_prob_hgb_teams)
+    _hgb_tm_brier = brier_score_loss(y_val, y_val_prob_hgb_teams)
+    _hgb_tm_acc = accuracy_score(y_val, y_val_pred_hgb_teams)
+
+    _tree_auc = roc_auc_score(y_val, y_val_prob_tree)
+    _tree_ll = log_loss(y_val, y_val_prob_tree)
+    _tree_brier = brier_score_loss(y_val, y_val_prob_tree)
+    _tree_acc = accuracy_score(y_val, y_val_pred_tree)
+
+    _knn_auc = roc_auc_score(y_val, y_val_prob_tree_knn)
+    _knn_ll = log_loss(y_val, y_val_prob_tree_knn)
+    _knn_brier = brier_score_loss(y_val, y_val_prob_tree_knn)
+    _knn_acc = accuracy_score(y_val, y_val_pred_tree_knn)
+
+    # Rakenna taulukkorivit Typst-muodossa
+    _table_rows = []
+    for row in comparison_df.iter_rows(named=True):
+        _malli = row["Malli"]
+        _auc = f"{row['ROC-AUC']:.4f}"
+        _ll = f"{row['Log Loss']:.4f}"
+        _brier = f"{row['Brier Score']:.4f}"
+        _acc = f"{row['Accuracy']:.4f}"
+        _table_rows.append(f"    [{_malli}], [{_auc}], [{_ll}], [{_brier}], [{_acc}],")
+
+    _rows_str = "\n".join(_table_rows)
+
+    typst_output = f"""
+    #figure(
+      table(
+        columns: (2.2fr, 1fr, 1fr, 1fr, 1fr),
+        align: (left, right, right, right, right),
+        stroke: 0.5pt + luma(150),
+        fill: (col, row) => if row == 0 {{ rgb("f0f4f8") }} else if calc.even(row) {{ rgb("fafafa") }} else {{ none }},
+        [*Malli*], [*ROC-AUC*], [*Log Loss*], [*Brier Score*], [*Accuracy*],
+    {_rows_str}
+      ),
+      caption: [Mallien vertailu validointijaksolla (1.12.2024–28.2.2025).],
+    ) <fig-puumallit-validointi>
+
+    *Lisähypoteesien tulokset:*
+    Joukkuetunnisteiden lisäys HistGradientBoosting-malliin muutti ROC-AUC-arvoa {_hgb_auc:.4f} $arrow$ {_hgb_tm_auc:.4f} ja Log Lossia {_hgb_ll:.4f} $arrow$ {_hgb_tm_ll:.4f} (Accuracy {_hgb_acc:.4f} $arrow$ {_hgb_tm_acc:.4f}), mikä osoittaa tilastollisten piirteiden riittävyyden ilman kategorisia joukkuetunnisteita. Puuttuvien arvojen paikkauksessa päätöspuulla siirtyminen SimpleImputerista (mediaani) KNNImputeriin muutti ROC-AUC:ta {_tree_auc:.4f} $arrow$ {_knn_auc:.4f}, Log Lossia {_tree_ll:.4f} $arrow$ {_knn_ll:.4f} ja Brier-pisteytystä {_tree_brier:.4f} $arrow$ {_knn_brier:.4f} (Accuracy pysyi arvossa {_knn_acc:.4f}). Tämä vahvistaa, että kauden alun liukuvien keskiarvojen korvaaminen naapuripelien arvoilla ei tuo merkittävää parannusta yksinkertaiselle matalalle päätöspuulle, jolloin kevyempi mediaani-imputointi tai puuttuvia arvoja sisäisesti käsittelevät gradient boosting -mallit ovat perustellumpia.
+    """
+
+    print(typst_output)
     return
 
 
